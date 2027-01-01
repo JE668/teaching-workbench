@@ -21,6 +21,8 @@ interface StageInfo {
 }
 interface GridSlot {
   time: string;
+  /** 周末时段（春秋季表有周中/周末两列时段）。 */
+  weekendTime?: string;
   courseType: string;
   cells: string[];
   cellColors?: string[];
@@ -50,6 +52,7 @@ interface ScheduleGrid {
   weekdays: string[];
   holidays: string[];
   stages: string[];
+  stageLabels?: string[];
   teachers: GridTeacher[];
   managers?: ManagerLegend[];
 }
@@ -414,7 +417,7 @@ export default function ScheduleView() {
             </select>
             <span className="text-xs text-slate-500">
               {grid
-                ? '共 ' + grid.teachers.length + ' 位老师 · ' + grid.dates.length + ' 天'
+                ? '共 ' + filteredGridTeachers.length + ' 位老师 · ' + grid.dates.length + ' 天'
                 : '共 ' + filtered.length + ' 条'}
             </span>
             {grid && (grid.managers?.length ?? 0) > 0 && (
@@ -591,11 +594,30 @@ function managerOfColor(color: string | undefined, grid: ScheduleGrid): string {
 
 /** 单个老师块：左侧在读学生名单 + 右侧 时段 × 日期 二维课表。 */
 function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: ScheduleGrid }) {
-  const { dates, weekdays } = grid;
+  const { dates, weekdays, stageLabels } = grid;
   const [focusDate, setFocusDate] = useState<string>('');
   const focusIndex = focusDate ? dates.indexOf(focusDate) : -1;
-  const shownDates = focusIndex >= 0 ? [dates[focusIndex]] : dates;
-  const shownWeekdays = focusIndex >= 0 ? [weekdays[focusIndex]] : weekdays;
+  const totalDays = dates.length;
+  // 日期轴按阶段/周分页（秋季表 154 天 / 22 段），避免一次铺开 150+ 列
+  const stageRanges = useMemo(() => {
+    const ranges: Array<{ label: string; from: number; to: number }> = [];
+    for (let i = 0; i < totalDays; i++) {
+      const label = (stageLabels?.[i] ?? '').trim() || '全部';
+      const last = ranges[ranges.length - 1];
+      if (last && last.label === label) last.to = i;
+      else ranges.push({ label, from: i, to: i });
+    }
+    return ranges.length > 0 ? ranges : [{ label: '全部', from: 0, to: Math.max(0, totalDays - 1) }];
+  }, [stageLabels, totalDays]);
+  const [page, setPage] = useState<number>(0);
+  const safePage = Math.min(Math.max(page, 0), Math.max(0, stageRanges.length - 1));
+  const currentRange = focusIndex >= 0 ? null : stageRanges[safePage];
+  const shownIdx = useMemo(() => {
+    if (focusIndex >= 0) return [focusIndex];
+    if (!currentRange) return dates.map((_, i) => i);
+    return dates.map((_, i) => i).slice(currentRange.from, currentRange.to + 1);
+  }, [currentRange, dates, focusIndex]);
+  const pageTotal = totalDays;
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/70 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
@@ -613,7 +635,7 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
             onChange={(e) => setFocusDate(e.target.value)}
             className="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900"
           >
-            <option value="">全部 {dates.length} 天</option>
+            <option value="">全部 {pageTotal} 天</option>
             {dates.map((d, i) => (
               <option key={d} value={d}>
                 {d} {weekdays[i] ?? ''}
@@ -622,6 +644,32 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
           </select>
         </div>
       </div>
+      {stageRanges.length > 1 && (
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50/40 px-4 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/30">
+          <button
+            type="button"
+            onClick={() => setPage(Math.max(0, safePage - 1))}
+            disabled={safePage <= 0}
+            className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300"
+          >
+            上一段
+          </button>
+          <span className="text-slate-600 dark:text-slate-300">
+            {stageRanges[safePage]?.label}（{safePage + 1}/{stageRanges.length} 段）
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage(Math.min(stageRanges.length - 1, safePage + 1))}
+            disabled={safePage >= stageRanges.length - 1}
+            className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300"
+          >
+            下一段
+          </button>
+          <span className="ml-auto text-slate-400">
+            共 {pageTotal} 天 · {dates[0] ?? ''} ~ {dates[totalDays - 1] ?? ''}
+          </span>
+        </div>
+      )}
       <div className="flex gap-4 overflow-x-auto p-4">
         {teacher.students.length > 0 && (
           <aside className="w-44 shrink-0">
@@ -661,13 +709,13 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                 <th className="sticky left-0 z-10 border border-slate-200 bg-slate-50/95 px-2 py-1.5 text-left font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800">
                   时间
                 </th>
-                {shownDates.map((d, i) => (
+                {shownIdx.map((i) => (
                   <th
-                    key={d}
+                    key={i}
                     className="border border-slate-200 px-1 py-1.5 text-center font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
                   >
-                    <div>{d}</div>
-                    <div className="text-[10px] text-slate-400">{shownWeekdays[i] ?? ''}</div>
+                    <div>{dates[i]}</div>
+                    <div className="text-[10px] text-slate-400">{weekdays[i] ?? ''}</div>
                   </th>
                 ))}
               </tr>
@@ -677,9 +725,12 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                 <tr key={slot.time}>
                   <th className="sticky left-0 z-10 border border-slate-200 bg-white/95 px-2 py-1 text-left align-top font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
                     <div>{slot.time}</div>
+                    {slot.weekendTime && (
+                      <div className="text-[10px] font-normal text-slate-400">周末 {slot.weekendTime}</div>
+                    )}
                     {slot.courseType && <div className="text-[10px] font-normal text-slate-400">{slot.courseType}</div>}
                   </th>
-                  {(focusIndex >= 0 ? [focusIndex] : slot.cells.map((_, i) => i)).map((i) => {
+                  {shownIdx.map((i) => {
                     const cell = slot.cells[i] ?? '';
                     return (
                       <td

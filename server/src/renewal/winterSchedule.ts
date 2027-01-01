@@ -49,6 +49,8 @@ export interface WinterGridTeacher {
 export interface WinterGridSlot {
   /** 时段文案，如 08:00-10:00。 */
   time: string;
+  /** 周末时段（春秋季表有周中/周末两列时段；寒假表无此列）。 */
+  weekendTime?: string;
   /** 该行可教科目/班型原文（原表 col11）。 */
   courseType: string;
   /** 与 dates 等长：每列的学生（空字符串 = 无课；多人用 、 连接）。 */
@@ -105,19 +107,27 @@ function splitCellStudents(raw: string): string[] {
     .replace(/\n/g, ' ')
     .trim();
   if (!s) return [];
-  if (/\+/.test(s)) {
-    return s
-      .split('+')
-      .map((x) => x.replace(/^\s*一对二\s*/, '').trim())
-      .filter(Boolean);
-  }
-  if (/、/.test(s)) {
-    return s
-      .split('、')
-      .map((x) => x.replace(/^\s*一对二\s*/, '').trim())
-      .filter(Boolean);
-  }
-  return [s.replace(/^\s*一对二\s*/, '').trim()];
+  const strip = (x: string): string => x.replace(/^\s*一对二\s*/, '').trim();
+  let parts: string[];
+  if (/\+/.test(s)) parts = s.split('+');
+  else if (/、/.test(s)) parts = s.split('、');
+  else if (/\//.test(s) && !/补课|请假|刷题|自习|晚辅/.test(s)) parts = s.split('/');
+  else parts = [s];
+  return parts
+    .map(strip)
+    .map((x) => x.replace(/(家长|补课|补考勤)$/g, '').trim())
+    .map((x) => x.replace(/[A-Za-z]$/g, '').trim())
+    .filter((x) => x && /[\u4e00-\u9fa5]/.test(x) && !isNonStudentCell(x));
+}
+
+/** 不是学生的占位文本（班型、统计/杂项词）。 */
+function isNonStudentCell(text: string): boolean {
+  const s = String(text || '').trim();
+  if (!s) return true;
+  if (isClassPlaceholder(s)) return true;
+  if (/^\d+-[\u4e00-\u9fa5]+$/.test(s)) return true;
+  if (/^(刷题营|自习|答疑|晚辅|补考勤|新签|试听|体验|结课)$/.test(s)) return true;
+  return false;
 }
 
 /** 原表结构的完整课表：日期轴 + 老师块。 */
@@ -126,6 +136,8 @@ export interface WinterScheduleGrid {
   weekdays: string[];
   holidays: string[];
   stages: string[];
+  /** 与 dates 等长的逐日阶段/周标签（原表阶段行；无则空串）。 */
+  stageLabels?: string[];
   teachers: WinterGridTeacher[];
   /** 学管 → 颜色图例（来自原表 row2/row3 学管色块）。 */
   managers: WinterManagerLegend[];
@@ -220,6 +232,8 @@ function subjectOf(text: string): string {
   if (/语文/.test(t)) return '语文';
   if (/地理/.test(t)) return '地理';
   if (/生物/.test(t)) return '生物';
+  if (/政治/.test(t)) return '政治';
+  if (/历史/.test(t)) return '历史';
   return '';
 }
 
@@ -269,29 +283,24 @@ export function toCssColor(raw: string | undefined | null): string {
 export function parseManagerLegend(rangeData: RangeCell[]): WinterManagerLegend[] {
   const out: WinterManagerLegend[] = [];
   const seen = new Set<string>();
+  const EXCLUDE =
+    /^(学管|辅导学生|老师|时间|在读学生|学生|年级|科目|周[一二三四五六日天]|第[一二三四五六七八九十百]+周|结课|结课学生)$/;
   for (const c of rangeData) {
-    if (c.rowFrom > 3) continue;
-    if (c.colFrom > 6 || c.colTo > 6) continue;
+    if (c.rowFrom > 3 || c.rowTo > 3) continue;
+    if (c.colFrom > 13 || c.colTo > 13) continue;
     const name = String(c.cellText || '')
       .replace(/\s+/g, ' ')
       .trim();
     const css = toCssColor(c.cell_background_color);
     if (!name || !css) continue;
-    if (/^(学管|辅导学生|老师|时间|在读学生)$/.test(name)) continue;
+    if (EXCLUDE.test(name)) continue;
+    if (String(c.cell_background_color || '').toUpperCase() === '#FFFF0000') continue;
     const key = name + '|' + css;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ manager: name, color: String(c.cell_background_color || '').toUpperCase(), css });
   }
   return out;
-}
-
-/** 学生明细表里的一行原始文本（按列号取）。 */
-interface DetailRow {
-  manager?: string;
-  student?: string;
-  grade?: string;
-  school?: string;
 }
 
 /**
@@ -302,35 +311,97 @@ interface DetailRow {
  * 行内可能是一对二「甲+乙」或「甲/乙」，统一拆开。
  */
 export function parseDetailStudents(rangeData: RangeCell[]): WinterDetailStudent[] {
-  const blocks: Array<{ manager: number; student: number; grade: number; school: number }> = [
-    { manager: 7, student: 9, grade: 11, school: 12 },
-    { manager: 42, student: 46, grade: 47, school: 35 },
-  ];
+  // 按表头行定位列位（兼容寒假两段 7/9/11/12 与 42/46/47/35、秋季一段 6/8/10/11）
+  const rows = new Map<number, Map<number, string>>();
+  for (const c of rangeData) {
+    if (c.rowFrom !== c.rowTo) continue;
+    const text = String(c.cellText || '').trim();
+    if (!text) continue;
+    const row = rows.get(c.rowFrom) ?? new Map<number, string>();
+    row.set(c.colFrom, text);
+    rows.set(c.rowFrom, row);
+  }
+  const headerRows = [...rows.keys()]
+    .filter((r) => [...(rows.get(r)?.values() ?? [])].some((t) => /^(学管师|学管)$/.test(t)))
+    .sort((a, b) => a - b);
+  if (headerRows.length === 0) {
+    // 没有表头行时回退到旧版两段固定列位（兼容历史数据/旧测试）
+    const legacy = [
+      { manager: 7, student: 9, grade: 11, school: 12 },
+      { manager: 42, student: 46, grade: 47, school: 35 },
+    ];
+    const out = new Map<string, WinterDetailStudent>();
+    for (const b of legacy) {
+      for (const [, row] of rows) {
+        const studentText = row.get(b.student);
+        if (!studentText) continue;
+        for (const name of splitCellStudents(studentText)) {
+          if (!name || isDetailPlaceholder(name) || isNumericName(name)) continue;
+          const prev = out.get(name);
+          out.set(name, {
+            name,
+            manager: row.get(b.manager) || prev?.manager,
+            grade: row.get(b.grade) || prev?.grade,
+            school: row.get(b.school) || prev?.school,
+          });
+        }
+      }
+    }
+    return [...out.values()];
+  }
+  const findCol = (row: Map<number, string>, from: number, to: number, test: (t: string) => boolean): number => {
+    let hit = -1;
+    for (const [col, text] of row) {
+      if (col >= from && col <= to && test(text) && (hit < 0 || col < hit)) hit = col;
+    }
+    return hit;
+  };
+  const blocks: Array<{
+    manager: number;
+    student: number;
+    grade: number;
+    school: number;
+    system: number;
+    rowFrom: number;
+    rowTo: number;
+  }> = [];
+  for (let i = 0; i < headerRows.length; i++) {
+    const headerRow = headerRows[i];
+    const nextHeaderRow = headerRows[i + 1] ?? Number.POSITIVE_INFINITY;
+    const header = rows.get(headerRow)!;
+    const managerCols = [...header.entries()]
+      .filter(([, t]) => /^(学管师|学管)$/.test(t))
+      .map(([col]) => col)
+      .sort((a, b) => a - b);
+    for (let k = 0; k < managerCols.length; k++) {
+      const manager = managerCols[k];
+      const upper = k + 1 < managerCols.length ? managerCols[k + 1] - 1 : Number.MAX_SAFE_INTEGER;
+      const student = findCol(header, manager + 1, upper, (t) => t === '学生');
+      if (student < 0) continue;
+      const grade = findCol(header, student + 1, upper, (t) => t === '年级');
+      const school = findCol(header, student + 1, upper, (t) => t === '在读学校');
+      const system = findCol(header, student + 1, upper, (t) => t === '学校系统名称');
+      blocks.push({ manager, student, grade, school, system, rowFrom: headerRow + 1, rowTo: nextHeaderRow - 1 });
+    }
+  }
   const out = new Map<string, WinterDetailStudent>();
   for (const b of blocks) {
-    const rows = new Map<number, DetailRow>();
-    for (const c of rangeData) {
-      if (c.rowFrom !== c.rowTo) continue;
-      const text = String(c.cellText || '').trim();
-      if (!text) continue;
-      const row = rows.get(c.rowFrom) ?? ({} as DetailRow);
-      if (c.colFrom === b.manager) row.manager = text;
-      else if (c.colFrom === b.student) row.student = text;
-      else if (c.colFrom === b.grade) row.grade = text;
-      else if (c.colFrom === b.school) row.school = text;
-      rows.set(c.rowFrom, row);
-    }
-    for (const row of rows.values()) {
-      if (!row.student) continue;
-      const names = splitCellStudents(row.student);
+    for (const [r, row] of rows) {
+      if (r < b.rowFrom || r > b.rowTo) continue;
+      const studentText = row.get(b.student);
+      if (!studentText) continue;
+      const managerText = row.get(b.manager) || '';
+      const gradeText = b.grade >= 0 ? row.get(b.grade) || '' : '';
+      const schoolText = (b.school >= 0 ? row.get(b.school) : '') || (b.system >= 0 ? row.get(b.system) : '') || '';
+      const names = splitCellStudents(studentText);
       for (const name of names) {
         if (!name || isDetailPlaceholder(name) || isNumericName(name)) continue;
         const prev = out.get(name);
         out.set(name, {
           name,
-          manager: row.manager || prev?.manager,
-          grade: row.grade || prev?.grade,
-          school: row.school || prev?.school,
+          manager: managerText || prev?.manager,
+          grade: gradeText || prev?.grade,
+          school: schoolText || prev?.school,
         });
       }
     }
@@ -363,6 +434,95 @@ function normalizeTeacherName(raw: string): string {
     .trim();
 }
 
+/** 课表版式：从原表表头自动识别出的行列位（寒假 / 春秋季两套结构）。 */
+export interface ScheduleLayout {
+  /** 日期表头所在行（含 8/31 这类 M/D 文本）。 */
+  dateRow: number;
+  /** 日期列（col 号，按原表顺序）。 */
+  dateCols: number[];
+  /** 星期/节日行（日期行上一行）。 */
+  weekdayRow: number;
+  /** 阶段/周标签行（星期行上一行）。 */
+  stageRow: number;
+  /** 老师列。 */
+  teacherCol: number;
+  /** 可教科目/班型列。 */
+  subjectCol: number;
+  /** 时段列（可多个：寒假「时间」/ 秋季「周中时间」「周末时间」）。 */
+  timeCols: number[];
+  /** 老师块起始行。 */
+  startRow: number;
+  /** 左侧学生名单列（姓名列；年级列 = 姓名列 + 1）。 */
+  rosterCols: number[];
+}
+
+/** 从原表网格识别课表版式；识别不出日期表头时返回 null。 */
+export function detectScheduleLayout(grid: string[][]): ScheduleLayout | null {
+  const norm = (v: unknown): string => normalizeTeacherName(String(v || ''));
+  let headerRow = -1;
+  let teacherCol = -1;
+  let subjectCol = -1;
+  const timeCols: number[] = [];
+  for (let r = 0; r < Math.min(grid.length, 12); r++) {
+    const row = grid[r] || [];
+    for (let c = 0; c < row.length; c++) {
+      const v = norm(row[c]).replace(/\s+/g, '');
+      if (!v) continue;
+      if (v === '老师' && teacherCol < 0) teacherCol = c;
+      if ((v === '可教科目' || v === '可教' || v === '科目') && subjectCol < 0) subjectCol = c;
+      if ((v === '时间' || v === '周中时间' || v === '周末时间') && !timeCols.includes(c)) timeCols.push(c);
+    }
+    if (teacherCol >= 0 && timeCols.length > 0) {
+      headerRow = r;
+      break;
+    }
+  }
+  if (headerRow < 0) return null;
+  // 日期表头行：表头行及其下一行里出现 M/D 文本的行（秋季表头与日期同行，寒假在下一行）
+  let dateRow = -1;
+  for (let r = headerRow; r <= Math.min(grid.length - 1, headerRow + 2); r++) {
+    const row = grid[r] || [];
+    let count = 0;
+    for (const cell of row) {
+      if (DATE_HEADER_RE.test(norm(cell))) count++;
+    }
+    if (count >= 3) {
+      dateRow = r;
+      break;
+    }
+  }
+  if (dateRow < 0) return null;
+  const dateCols: number[] = [];
+  const dateRowCells = grid[dateRow] || [];
+  for (let c = 0; c < dateRowCells.length; c++) {
+    if (DATE_HEADER_RE.test(norm(dateRowCells[c]))) dateCols.push(c);
+  }
+  if (dateCols.length === 0) return null;
+  // 左侧名单列：老师列之前、表头文本为「在读学生/学生」的列
+  const rosterCols: number[] = [];
+  for (let c = 0; c < teacherCol; c++) {
+    const row = grid[headerRow] || [];
+    const v = norm(row[c]).replace(/\s+/g, '');
+    if (/^(在读学生|学生|辅导学生|春季学生|周中在读学生)$/.test(v)) {
+      if (!rosterCols.includes(c)) rosterCols.push(c);
+    }
+  }
+  if (rosterCols.length === 0) {
+    for (let c = 0; c + 1 < teacherCol; c += 2) rosterCols.push(c);
+  }
+  return {
+    dateRow,
+    dateCols,
+    weekdayRow: dateRow - 1,
+    stageRow: dateRow - 2,
+    teacherCol,
+    subjectCol: subjectCol >= 0 ? subjectCol : teacherCol + 1,
+    timeCols,
+    startRow: Math.max(dateRow, headerRow) + 1,
+    rosterCols,
+  };
+}
+
 /** 班级占位名（如 三-数学-基础 / 1-物理-提高），不是学生。 */
 function isClassPlaceholder(text: string): boolean {
   return /^[一二三四五六七八九十0-9]+-[\u4e00-\u9fa5]+-/.test(text);
@@ -386,52 +546,38 @@ export interface WinterGridExtras {
 }
 
 export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtras = {}): WinterScheduleGrid {
-  const dates: string[] = [];
-  const dateCols: number[] = [];
-  const dateRow = grid[5] || [];
-  for (let c = 0; c < dateRow.length; c++) {
-    const text = String(dateRow[c] || '').trim();
-    if (DATE_HEADER_RE.test(text)) {
-      dates.push(text);
-      dateCols.push(c);
-    }
+  const layout = detectScheduleLayout(grid);
+  if (!layout) {
+    return { dates: [], weekdays: [], holidays: [], stages: [], teachers: [], managers: extras.managers ?? [] };
   }
-  const weekdayRow = grid[4] || [];
+  const { dateCols, dateRow, teacherCol, subjectCol, timeCols, weekdayRow, stageRow, startRow, rosterCols } = layout;
+  const dates: string[] = [];
+  const headerCells = grid[dateRow] || [];
+  for (const c of dateCols) dates.push(String(headerCells[c] || '').trim());
+  const weekdayRowCells = grid[weekdayRow] || [];
   const weekdays: string[] = [];
   const holidays: string[] = [];
   for (const c of dateCols) {
-    const w = String(weekdayRow[c] || '').trim();
+    const w = String(weekdayRowCells[c] || '').trim();
     weekdays.push(w);
     // 农历节日/节气（非 周一~周日）单独记录，供前端标注
     if (w && !/^周[一二三四五六日天]$/.test(w)) holidays.push(w);
   }
-  const stageRow = grid[3] || [];
+  const stageRowCells = grid[stageRow] || [];
   const stages: string[] = [];
+  const stageLabels: string[] = [];
   for (const c of dateCols) {
-    const s = String(stageRow[c] || '').trim();
+    const s = String(stageRowCells[c] || '').trim();
+    stageLabels.push(s);
     if (s && stages[stages.length - 1] !== s) stages.push(s);
   }
-
-  // 表头行：含「老师」或「时间」
-  let headerRow = 5;
-  for (let r = 0; r < grid.length; r++) {
-    const row = grid[r] || [];
-    if (
-      normalizeTeacherName(String(row[10] || '')) === '老师' ||
-      normalizeTeacherName(String(row[12] || '')) === '时间'
-    ) {
-      headerRow = r;
-      break;
-    }
-  }
-  const startRow = headerRow + 1;
   const HEADER_TEXTS = new Set(['老师', '时间', '在读学生', '春季学生', '年级']);
 
   // 连续行按老师名分组（col10 合并单元格展开后同一老师连续出现）
   const blocks: Array<{ teacher: string; rowFrom: number; rowTo: number }> = [];
   for (let r = startRow; r < grid.length; r++) {
     const row = grid[r] || [];
-    const teacher = normalizeTeacherName(String(row[10] || ''));
+    const teacher = normalizeTeacherName(String(row[teacherCol] || ''));
     if (!teacher || HEADER_TEXTS.has(teacher)) continue;
     const last = blocks[blocks.length - 1];
     if (last && last.teacher === teacher && r === last.rowTo + 1) {
@@ -458,7 +604,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
   for (const entry of byTeacher.values()) {
     for (const r of entry.rows) {
       const row = grid[r] || [];
-      for (let c = 0; c <= 8; c += 2) {
+      for (const c of rosterCols) {
         const raw = String(row[c] || '').trim();
         if (!raw) continue;
         const gradeRaw = String(row[c + 1] || '').trim();
@@ -474,7 +620,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
   for (const entry of byTeacher.values()) {
     const mainCounts: Record<string, number> = {};
     for (const r of entry.rows) {
-      const subj = subjectOf(String((grid[r] || [])[11] || ''));
+      const subj = subjectOf(String((grid[r] || [])[subjectCol] || ''));
       if (subj) mainCounts[subj] = (mainCounts[subj] || 0) + 1;
     }
     const top = Object.entries(mainCounts).sort((a, b) => b[1] - a[1])[0];
@@ -485,7 +631,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
     const localGrade = new Map<string, { school: string; grade: string; gradeRaw: string }>();
     for (const r of entry.rows) {
       const row = grid[r] || [];
-      for (let c = 0; c <= 8; c += 2) {
+      for (const c of rosterCols) {
         const raw = String(row[c] || '').trim();
         if (!raw) continue;
         const gradeRaw = String(row[c + 1] || '').trim();
@@ -502,8 +648,10 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
     let sessions = 0;
     for (const r of entry.rows) {
       const row = grid[r] || [];
-      const time = normalizeTeacherName(String(row[12] || ''));
-      const courseType = String(row[11] || '')
+      const rawTimes = timeCols.map((c) => normalizeTeacherName(String(row[c] || '')));
+      const time = rawTimes.find((t) => TIME_SLOT_RE.test(t)) || '';
+      const otherTimes = rawTimes.filter((t) => TIME_SLOT_RE.test(t) && t !== time);
+      const courseType = String(row[subjectCol] || '')
         .replace(/\n/g, ' ')
         .trim();
       if (!TIME_SLOT_RE.test(time)) continue;
@@ -531,6 +679,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
         sessions += 1;
         for (const name of splitCellStudents(text)) {
           if (!name || studentMap.has(name)) continue;
+          if (isNonStudentCell(name)) continue;
           const info = localGrade.get(name) ?? globalGrade.get(name);
           const detail = details.get(name);
           const manager = detail?.manager || '';
@@ -544,7 +693,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
           });
         }
       }
-      slots.push({ time, courseType, cells, cellColors });
+      slots.push({ time, weekendTime: otherTimes[0] || undefined, courseType, cells, cellColors });
     }
     if (slots.length === 0) continue;
     teachers.push({
@@ -556,7 +705,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
     });
   }
   teachers.sort((a, b) => a.teacher.localeCompare(b.teacher, 'zh'));
-  return { dates, weekdays, holidays, stages, teachers, managers: extras.managers ?? [] };
+  return { dates, weekdays, holidays, stages, stageLabels, teachers, managers: extras.managers ?? [] };
 }
 
 /** 重建 grid（含合并单元格展开）+ 解析老师块。 */
@@ -598,22 +747,23 @@ function buildColorGrid(rangeData: RangeCell[]): string[][] {
  *   4. 学生 = 偶数列 col0/2/4/6/8 非空非占位。
  */
 export function parseWinterSchedule(grid: string[][]): WinterScheduleRow[] {
+  const layout = detectScheduleLayout(grid);
+  // 兜底：识别不出日期轴时（如只含老师块的历史/测试网格）沿用旧版固定列位
+  const fallback = { teacherCol: 10, subjectCol: 11, timeCols: [12], rosterCols: [0, 2, 4, 6, 8], startRow: 6 };
+  const { teacherCol, subjectCol, rosterCols, startRow } = layout ?? fallback;
   const teacherBlocks: Array<{ teacher: string; rowFrom: number; rowTo: number }> = [];
-  for (let r = 6; r <= 271; r++) {
-    const cell = (grid[r] || [])[10];
-    const text = String(cell || '')
-      .replace(/\n/g, ' ')
-      .trim();
-    if (text && r === 6) {
-      teacherBlocks.push({ teacher: text, rowFrom: r, rowTo: r });
-      continue;
-    }
+  const HEADER_TEXTS = new Set(['老师', '时间', '在读学生', '春季学生', '年级']);
+  for (let r = startRow; r < grid.length; r++) {
+    const row = grid[r] || [];
+    const text = normalizeTeacherName(String(row[teacherCol] || ''));
+    if (!text || HEADER_TEXTS.has(text) || isNumericName(text)) continue;
     const last = teacherBlocks[teacherBlocks.length - 1];
-    if (text && last && r > last.rowFrom) {
-      teacherBlocks.push({ teacher: text, rowFrom: r, rowTo: r });
-    } else if (last && r <= last.rowTo + 1) {
+    if (last && last.teacher === text && r === last.rowTo + 1) {
       last.rowTo = r;
-    } else if (text) {
+    } else if (last && !last.teacher && r === last.rowTo + 1) {
+      last.teacher = text;
+      last.rowTo = r;
+    } else {
       teacherBlocks.push({ teacher: text, rowFrom: r, rowTo: r });
     }
   }
@@ -622,7 +772,7 @@ export function parseWinterSchedule(grid: string[][]): WinterScheduleRow[] {
   const mainCounts: Record<string, Record<string, number>> = {};
   for (const b of teacherBlocks) {
     for (let r = b.rowFrom; r <= b.rowTo; r++) {
-      const subj = subjectOf(String((grid[r] || [])[11] || ''));
+      const subj = subjectOf(String((grid[r] || [])[subjectCol] || ''));
       if (subj) {
         const m = (mainCounts[b.teacher] ??= {});
         m[subj] = (m[subj] || 0) + 1;
@@ -640,7 +790,7 @@ export function parseWinterSchedule(grid: string[][]): WinterScheduleRow[] {
   for (const b of teacherBlocks) {
     for (let r = b.rowFrom; r <= b.rowTo; r++) {
       const row = grid[r] || [];
-      const col11 = String(row[11] || '').replace(/\n/g, ' ');
+      const col11 = String(row[subjectCol] || '').replace(/\n/g, ' ');
       let subj = subjectOf(col11);
       if (!subj) {
         if (/数学组/.test(col11)) subj = '数学';
@@ -648,7 +798,7 @@ export function parseWinterSchedule(grid: string[][]): WinterScheduleRow[] {
         else subj = teacherMain[b.teacher] || '';
       }
       if (!subj) continue;
-      for (const col of [0, 2, 4, 6, 8]) {
+      for (const col of rosterCols) {
         for (const stu of expandStudentName(String(row[col] || ''))) {
           if (!stu) continue;
           const key = b.teacher + '|' + subj + '|' + stu;
@@ -714,15 +864,17 @@ export function explainKdocsCliFailure(err: unknown): string {
 }
 
 /** 调 kdocs-cli 读全表。 */
-async function fetchGrid(
+export async function fetchGrid(
   fileId: string,
   sheetId: number,
   responseMode: 'display' | 'full' = 'display',
+  range?: { rowFrom: number; rowTo: number; colFrom: number; colTo: number },
 ): Promise<RangeCell[]> {
+  const r = range ?? { rowFrom: 0, rowTo: 322, colFrom: 0, colTo: 63 };
   const params = JSON.stringify({
     file_id: fileId,
     worksheet_id: sheetId,
-    range: { rowFrom: 0, rowTo: 322, colFrom: 0, colTo: 63 },
+    range: r,
     response_mode: responseMode,
   });
   const cli = resolveKdocsCli();
@@ -730,7 +882,7 @@ async function fetchGrid(
   try {
     const result = await execFileAsync(cli, ['sheet', 'get-range-data', params], {
       encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
+      maxBuffer: 64 * 1024 * 1024,
     });
     stdout = result.stdout;
   } catch (err) {
@@ -744,10 +896,76 @@ async function fetchGrid(
   } catch {
     throw new Error('kdocs-cli 输出不是合法 JSON');
   }
+  // 空选区（数据区之外的行）会返回 {result:'ok', detail:{rangeData:null}}，按空数组处理
+  if (payload.result === 'ok' && payload.detail && payload.detail.rangeData == null) return [];
   if (payload.result !== 'ok' || !payload.detail?.rangeData) {
     throw new Error('kdocs-cli 读取失败：' + text.slice(0, 200));
   }
   return payload.detail.rangeData;
+}
+
+/** kdocs-cli 单次读取上限（格数）。 */
+const KDOCS_MAX_CELLS_PER_READ = 50000;
+
+/** 读工作表实际范围（get-sheets-info）。 */
+export async function fetchSheetBounds(
+  fileId: string,
+  sheetId: number,
+): Promise<{ rowFrom: number; rowTo: number; colFrom: number; colTo: number }> {
+  const cli = resolveKdocsCli();
+  let stdout: string;
+  try {
+    const result = await execFileAsync(cli, ['sheet', 'get-sheets-info', JSON.stringify({ file_id: fileId })], {
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    stdout = result.stdout;
+  } catch (err) {
+    throw new Error(explainKdocsCliFailure(err));
+  }
+  const text = stdout.trim();
+  if (!text) throw new Error('kdocs-cli 返回空输出');
+  let payload: { detail?: { sheetsInfo?: Array<Record<string, unknown>> } };
+  try {
+    payload = JSON.parse(text) as { detail?: { sheetsInfo?: Array<Record<string, unknown>> } };
+  } catch {
+    throw new Error('kdocs-cli 输出不是合法 JSON');
+  }
+  const info = (payload.detail?.sheetsInfo ?? []).find((s) => Number(s.sheetId) === sheetId);
+  if (!info) throw new Error('未找到工作表：' + sheetId);
+  const n = (k: string): number => {
+    const v = Number(info[k]);
+    return Number.isFinite(v) && v >= 0 ? v : 0;
+  };
+  return { rowFrom: n('rowFrom'), rowTo: n('rowTo'), colFrom: n('colFrom'), colTo: n('colTo') };
+}
+
+/** 按格数上限分块读取整张工作表并合并（合并单元格跨块时会重复返回，由 buildGrid 展开）。 */
+export async function fetchGridChunked(
+  fileId: string,
+  sheetId: number,
+  responseMode: 'display' | 'full' = 'display',
+): Promise<RangeCell[]> {
+  let bounds: { rowFrom: number; rowTo: number; colFrom: number; colTo: number };
+  try {
+    bounds = await fetchSheetBounds(fileId, sheetId);
+  } catch {
+    bounds = { rowFrom: 0, rowTo: 322, colFrom: 0, colTo: 63 };
+  }
+  const cols = bounds.colTo - bounds.colFrom + 1;
+  const rowsPerChunk = Math.max(1, Math.floor(KDOCS_MAX_CELLS_PER_READ / Math.max(1, cols)) - 1);
+  const all: RangeCell[] = [];
+  for (let row = bounds.rowFrom; row <= bounds.rowTo; row += rowsPerChunk) {
+    const rowTo = Math.min(bounds.rowTo, row + rowsPerChunk - 1);
+    const cells = await fetchGrid(fileId, sheetId, responseMode, {
+      rowFrom: row,
+      rowTo,
+      colFrom: bounds.colFrom,
+      colTo: bounds.colTo,
+    });
+    all.push(...cells);
+  }
+  return all;
 }
 
 /**
@@ -784,7 +1002,7 @@ export async function resolveFileIdFromUrl(docUrl: string, candidates?: string[]
 /** 读「学生明细」表（worksheet 15）的学管师/学生/年级/学校列；读不到返回空数组（不阻塞课表同步）。 */
 async function fetchDetailStudents(fileId: string): Promise<RangeCell[]> {
   try {
-    return await fetchGrid(fileId, 15, 'display');
+    return await fetchGridChunked(fileId, 15, 'display');
   } catch (err) {
     log.warn({ err: (err as Error).message }, '学生明细表读取失败，课表仍按原表渲染');
     return [];
@@ -964,7 +1182,7 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
             '」未配置金山文档 fileId：请在页面「管理配置」里填文档链接或 file_id（.env 的 WINTER_FILE_ID 仅用于默认寒假阶段）',
         );
       }
-      const rangeData = await fetchGrid(fileId, config.sheetId, 'full');
+      const rangeData = await fetchGridChunked(fileId, config.sheetId, 'full');
       const grid = buildGrid(rangeData);
       const rows = parseWinterSchedule(grid);
       const managers = parseManagerLegend(rangeData);

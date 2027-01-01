@@ -13,6 +13,7 @@ import path from 'node:path';
 import {
   explainKdocsCliFailure,
   getWinterConfigs,
+  detectScheduleLayout,
   parseDetailStudents,
   parseManagerLegend,
   parseWinterScheduleGrid,
@@ -186,6 +187,61 @@ function makeScheduleGrid(): string[][] {
   return grid;
 }
 
+/** 春秋季表（与寒假不同的列位）：row1 学管图例 / row2 阶段 / row3 星期+表头 / row4 日期 / row5 起老师块。 */
+function makeAutumnGrid(): string[][] {
+  const grid: string[][] = [];
+  const put = (r: number, c: number, v: string): void => {
+    if (!grid[r]) grid[r] = [];
+    grid[r][c] = v;
+  };
+  put(1, 1, '王老师');
+  put(1, 5, '学管师');
+  put(2, 25, '第一周');
+  put(2, 26, '第一周');
+  put(2, 27, '第2周');
+  put(3, 11, '老师');
+  put(3, 12, '可教科目');
+  put(3, 13, '周中时间');
+  put(3, 14, '周末时间');
+  put(3, 25, '周一');
+  put(3, 26, '周二');
+  put(3, 27, '周三');
+  put(3, 5, '在读学生');
+  put(3, 7, '在读学生');
+  put(3, 9, '周中在读学生');
+  put(4, 25, '8/31');
+  put(4, 26, '9/1');
+  put(4, 27, '9/2');
+  put(5, 11, '数学\n罗老师');
+  put(5, 12, '高三数学');
+  put(5, 13, '08:00-10:00');
+  put(5, 14, '08:00-10:00');
+  put(5, 25, '冯悦');
+  put(5, 26, '李鹏');
+  put(5, 27, '陈二');
+  put(5, 5, '冯悦');
+  put(5, 6, '高二');
+  put(6, 5, '李鹏');
+  put(6, 6, '高二');
+  put(6, 11, '数学\n罗老师');
+  put(6, 13, '10:05-12:05');
+  put(6, 14, '10:00-12:00');
+  put(6, 25, '冯悦');
+  put(6, 26, '李鹏');
+  put(6, 27, '陈二');
+  put(7, 11, '');
+  put(7, 13, '13:00-14:30');
+  // 尾部统计表：不应被识别为老师
+  put(292, 181, '工号');
+  put(292, 182, '教师');
+  put(292, 183, '科组');
+  put(292, 184, '课表教师名');
+  put(293, 181, 'X111084');
+  put(293, 182, '邓老师');
+  put(293, 183, '理综组');
+  return grid;
+}
+
 describe('parseWinterScheduleGrid', () => {
   test('解析日期轴、阶段与节日', () => {
     const g = parseWinterScheduleGrid(makeScheduleGrid());
@@ -266,6 +322,60 @@ describe('parseWinterScheduleGrid', () => {
     // 无学管信息的学生不强行着色
     assert.equal(math.slots[0].cellColors?.[1], '');
   });
+
+  test('春秋季版式（老师 col11 / 周中周末时段 / 日期 col25+ / 学管图例 row1）自动识别', () => {
+    const grid = makeAutumnGrid();
+    const layout = detectScheduleLayout(grid);
+    assert.ok(layout);
+    assert.equal(layout.teacherCol, 11);
+    assert.equal(layout.subjectCol, 12);
+    assert.deepEqual(layout.timeCols, [13, 14]);
+    assert.deepEqual(layout.dateCols, [25, 26, 27]);
+    assert.equal(layout.dateRow, 4);
+    assert.equal(layout.weekdayRow, 3);
+    assert.equal(layout.stageRow, 2);
+    const g = parseWinterScheduleGrid(grid);
+    assert.deepEqual(g.dates, ['8/31', '9/1', '9/2']);
+    assert.deepEqual(g.weekdays, ['周一', '周二', '周三']);
+    assert.deepEqual(g.stages, ['第一周', '第2周']);
+    assert.deepEqual(g.stageLabels, ['第一周', '第一周', '第2周']);
+    const math = g.teachers.find((t) => t.teacher.includes('罗老师'));
+    assert.ok(math);
+    assert.equal(math.subject, '数学');
+    assert.equal(math.slots.length, 2);
+    assert.equal(math.slots[0].time, '08:00-10:00');
+    assert.equal(math.slots[0].weekendTime, undefined);
+    assert.equal(math.slots[0].courseType, '高三数学');
+    assert.deepEqual(math.slots[0].cells, ['冯悦', '李鹏', '陈二']);
+    assert.equal(math.slots[1].time, '10:05-12:05');
+    assert.equal(math.slots[1].weekendTime, '10:00-12:00');
+    // 统计表区域（row292+ 的工号/教师/科组）不应被当成老师
+    assert.ok(!g.teachers.some((t) => t.teacher.includes('工号') || t.teacher.includes('X')));
+  });
+
+  test('春秋季：一对二按 + / 斜杠拆名，占位与家长/补课标记被过滤', () => {
+    const grid = makeAutumnGrid();
+    grid[5][27] = '一对二 甲+乙';
+    grid[6][25] = '袁维俊/袁维朗';
+    grid[6][26] = '郭庭安家长';
+    grid[7][25] = '1-提高';
+    grid[7][26] = '补课-1';
+    grid[7][27] = '刷题营';
+    const g = parseWinterScheduleGrid(grid);
+    const math = g.teachers.find((t) => t.teacher.includes('罗老师'));
+    assert.ok(math);
+    const names = math.students.map((s) => s.name);
+    for (const n of ['甲', '乙', '袁维俊', '袁维朗', '郭庭安']) assert.ok(names.includes(n), '缺少 ' + n);
+    for (const bad of ['1-提高', '补课-1', '刷题营']) assert.ok(!names.includes(bad), '不应出现 ' + bad);
+  });
+
+  test('春秋季：三元组解析走同一版式识别（老师/科目/名单列）', () => {
+    const rows = parseWinterSchedule(makeAutumnGrid());
+    assert.ok(rows.length > 0);
+    assert.ok(rows.some((r) => r.teacher.includes('罗老师') && r.subject === '数学' && r.student === '冯悦'));
+    // 统计表区域（col11 无老师名）不应产生三元组
+    assert.ok(!rows.some((r) => r.teacher.includes('邓老师')));
+  });
 });
 
 describe('parseManagerLegend', () => {
@@ -289,6 +399,28 @@ describe('parseManagerLegend', () => {
 });
 
 describe('parseDetailStudents', () => {
+  test('按表头定位列位：秋季一段结构（学管师 col6 / 学生 col8 / 年级 col10 / 在读学校 col11 / 学校系统名称 col33）', () => {
+    const cells: RangeCell[] = [
+      { rowFrom: 0, rowTo: 0, colFrom: 6, colTo: 6, cellText: '学管师' },
+      { rowFrom: 0, rowTo: 0, colFrom: 8, colTo: 8, cellText: '学生' },
+      { rowFrom: 0, rowTo: 0, colFrom: 10, colTo: 10, cellText: '年级' },
+      { rowFrom: 0, rowTo: 0, colFrom: 11, colTo: 11, cellText: '在读学校' },
+      { rowFrom: 0, rowTo: 0, colFrom: 33, colTo: 33, cellText: '学校系统名称' },
+      { rowFrom: 1, rowTo: 1, colFrom: 8, colTo: 8, cellText: '1-基础' },
+      { rowFrom: 5, rowTo: 5, colFrom: 6, colTo: 6, cellText: '郑老师' },
+      { rowFrom: 5, rowTo: 5, colFrom: 8, colTo: 8, cellText: '一对二 卢俊谚+卢俊诺' },
+      { rowFrom: 5, rowTo: 5, colFrom: 10, colTo: 10, cellText: '高二' },
+      { rowFrom: 5, rowTo: 5, colFrom: 33, colTo: 33, cellText: '广东实验中学' },
+    ];
+    const list = parseDetailStudents(cells);
+    const byName = new Map(list.map((s) => [s.name, s]));
+    assert.equal(byName.get('卢俊谚')?.manager, '郑老师');
+    assert.equal(byName.get('卢俊谚')?.grade, '高二');
+    assert.equal(byName.get('卢俊谚')?.school, '广东实验中学');
+    assert.equal(byName.get('卢俊诺')?.school, '广东实验中学');
+    assert.ok(!byName.has('1-基础'));
+  });
+
   test('解析两段明细并拆开一对二学生，过滤占位文本', () => {
     const cells: RangeCell[] = [
       { rowFrom: 1, rowTo: 1, colFrom: 7, colTo: 7, cellText: '王老师' },
