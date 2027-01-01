@@ -62,7 +62,7 @@ test.describe('设置页', () => {
     expect(await input.evaluate((el) => (el as HTMLInputElement).maxLength)).toBe(20);
     await expect(input).toHaveValue('');
 
-    await input.fill('周江凌');
+    await input.fill('李老师');
     await page.getByRole('button', { name: '保存签名' }).click();
 
     // 按钮的禁用态来自前端乐观更新，证明不了已落库 —— 直接查接口确认
@@ -76,7 +76,7 @@ test.describe('设置页', () => {
         },
         { timeout: 5000 },
       )
-      .toBe('周江凌');
+      .toBe('李老师');
 
     // 新开会话（重新注入登录态）再进设置页，签名仍在
     await page.evaluate(() => {
@@ -85,7 +85,7 @@ test.describe('设置页', () => {
     });
     await loginViaApi(page);
     await page.goto('/settings');
-    await expect(page.getByLabel('评课人签名')).toHaveValue('周江凌');
+    await expect(page.getByLabel('评课人签名')).toHaveValue('李老师');
   });
 
   test('令牌失效时自动跳回登录页并说明原因', async ({ page }) => {

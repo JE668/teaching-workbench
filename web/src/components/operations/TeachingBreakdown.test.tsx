@@ -265,20 +265,20 @@ describe('3S 未完成：分页与全量导出', () => {
 describe('3S 未完成：按校区 / 科组 / 老师导出图片', () => {
   it('默认按校区分块，可切科组和老师；导出的是当前筛选的名单，文件名跟着口径走', async () => {
     const items = [
-      { ...row('甲', '2026-12-08', '张老师', 4), campus: '小榄龙山' },
-      { ...row('乙', '2026-12-08', '张老师', 2), campus: '小榄龙山' },
+      { ...row('甲', '2026-12-08', '张老师', 4), campus: '示例学习中心' },
+      { ...row('乙', '2026-12-08', '张老师', 2), campus: '示例学习中心' },
       { ...row('丙', '2026-12-08', '李老师', 3), campus: '古镇' },
       row('丁', '2026-12-08', '李老师', 1),
     ];
     view(board(items));
     const user = userEvent.setup();
     // 明细里多一列校区，没补到的直接写未标注校区，不空着
-    expect(screen.getAllByText('小榄龙山')).toHaveLength(2);
+    expect(screen.getAllByText('示例学习中心')).toHaveLength(2);
     expect(screen.getByText('未标注校区')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     let sheet = pngMock.mock.calls[0][0];
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['小榄龙山', '古镇', '未标注校区']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['示例学习中心', '古镇', '未标注校区']);
     expect(sheet.sections[0].rows[0][1]).toBe('甲');
     expect(pngMock.mock.calls[0][1]).toBe('3S-未完成-2026-12-按校区.png');
 

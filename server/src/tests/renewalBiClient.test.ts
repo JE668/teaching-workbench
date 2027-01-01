@@ -61,8 +61,8 @@ const okCookie = 'XSRF-TOKEN=tok%3D1; session_ac_ex_prd=xyz; ac-prd=abc123';
 
 test('Cookie 请求头能解析成会话并落盘，能被重新读回', () => {
   clearSession();
-  const session = saveSessionFromCookieHeader(okCookie, 'ORG0000000706');
-  assert.equal(session.orgId, 'ORG0000000706');
+  const session = saveSessionFromCookieHeader(okCookie, 'ORG_DEMO');
+  assert.equal(session.orgId, 'ORG_DEMO');
   assert.equal(session.cookies.length, 3);
   const back = readSession();
   assert.deepEqual(back?.cookies, session.cookies);
@@ -76,7 +76,7 @@ test('Cookie 数组里残缺的项被丢掉，全空时报授权错误', () => {
   const session = saveSessionFromCookieArray([{ name: 'a', value: '1' }, { name: '', value: '' }, {} as any]);
   assert.deepEqual(session.cookies, [{ name: 'a', value: '1' }]);
   assert.throws(
-    () => saveSessionFromCookieArray([], 'ORG0000000706'),
+    () => saveSessionFromCookieArray([], 'ORG_DEMO'),
     (error: unknown) => error instanceof BiAuthError,
   );
 });
@@ -175,10 +175,10 @@ test('明细全量拉取：超过一页会继续请求，字段按 BI 列名映�
             ? [
                 {
                   student_id: 'STU210417014666',
-                  student_name: '陈致文',
-                  teacher_name: '丁玉敏',
+                  student_name: '韩老师',
+                  teacher_name: '赵老师',
                   teacher_no: 'X1',
-                  study_manager_name: '郑淼林',
+                  study_manager_name: '学管乙',
                   grade_name: '初三',
                   subject_group_name: '理综组',
                   subject_name: '化学',
@@ -202,7 +202,7 @@ test('明细全量拉取：超过一页会继续请求，字段按 BI 列名映�
           {
             student_id: 'STU260514000346',
             student_name: '陈家颖',
-            staff_name: '林碧桃',
+            staff_name: '沈老师',
             grade_name: '初一',
             first_time: '2026-05-14',
             between_day: 206,
@@ -213,7 +213,7 @@ test('明细全量拉取：超过一页会继续请求，字段按 BI 列名映�
             consume_2_flag: '否',
             renew_flag: '否',
             renew_time: '-',
-            consume_campus_name: '小榄龙山',
+            consume_campus_name: '示例学习中心',
             renew_amount: 0,
           },
         ],
@@ -228,8 +228,8 @@ test('明细全量拉取：超过一页会继续请求，字段按 BI 列名映�
 
       const subject = snapshot.subjectRows[0];
       assert.equal(subject.studentId, 'STU210417014666');
-      assert.equal(subject.teacher, '丁玉敏');
-      assert.equal(subject.manager, '郑淼林');
+      assert.equal(subject.teacher, '赵老师');
+      assert.equal(subject.manager, '学管乙');
       assert.equal(subject.remainingHours, 16);
       assert.equal(subject.remainingSegment, '12-24小时');
       assert.equal(subject.subjectRenewed, 1);
@@ -237,7 +237,7 @@ test('明细全量拉取：超过一页会继续请求，字段按 BI 列名映�
       assert.equal(subject.sourceRow, 2);
 
       const student = snapshot.studentRows[0];
-      assert.equal(student.manager, '林碧桃');
+      assert.equal(student.manager, '沈老师');
       assert.equal(student.coef, 1.1);
       assert.equal(student.classLast1, 1);
       assert.equal(student.classLast2, 0);
@@ -301,7 +301,7 @@ test('归一化：是/否/未知、空值、月份与统计月互转', () => {
   assert.equal(biFlagToInt(true), 1);
   assert.equal(biFlagToInt(''), null);
 
-  assert.equal(biText(' 郑淼林 '), '郑淼林');
+  assert.equal(biText(' 学管乙 '), '学管乙');
   assert.equal(biText('NULL_ID'), null);
   assert.equal(biText('未知'), null);
   assert.equal(biText(null), null);

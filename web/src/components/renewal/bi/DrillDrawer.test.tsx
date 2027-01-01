@@ -142,7 +142,7 @@ describe('DrillDrawer · 退费趋势按月下钻', () => {
 function rateStudent(overrides: Partial<RateStudentRow> & { studentName: string }): RateStudentRow {
   return {
     studentId: overrides.studentName,
-    managerName: '郑淼林',
+    managerName: '学管乙',
     grade: '初二',
     courseProduct: '1对1',
     enrollDays: 30,
@@ -160,7 +160,7 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     rateStudent({
       studentName: '甲',
       studentId: 'S001',
-      managerName: '郑淼林',
+      managerName: '学管乙',
       grade: '初二',
       renewed: true,
       renewTime: '2026-12-01 09:00:00',
@@ -169,7 +169,7 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     rateStudent({
       studentName: '乙',
       studentId: 'S002',
-      managerName: '林碧桃',
+      managerName: '沈老师',
       grade: '初三',
       renewed: false,
       sourceRow: 2,
@@ -177,7 +177,7 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     rateStudent({
       studentName: '丙',
       studentId: 'S003',
-      managerName: '郑淼林',
+      managerName: '学管乙',
       renewed: true,
       renewTime: '2026-11-20 09:00:00',
       sourceRow: 3,
@@ -192,7 +192,7 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
   function renderStudents(extra: { month?: string | null; subtitle?: string; rows?: RateStudentRow[] } = {}) {
     const payload: DrillPayload = {
       kind: 'students',
-      title: '郑淼林 · 续费名单',
+      title: '学管乙 · 续费名单',
       subtitle: '学管下钻',
       rows: STUDENTS,
       month: '2026-12',
@@ -225,12 +225,12 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     await user.click(screen.getByRole('button', { name: '导出 CSV' }));
     expect(downloadCsvMock).toHaveBeenCalledTimes(1);
     const { filename, headers, rows } = lastCsv();
-    expect(filename).toBe('学生名单-郑淼林 · 续费名单');
+    expect(filename).toBe('学生名单-学管乙 · 续费名单');
     expect(headers).toEqual(['学管', '学生姓名', '学生ID', '年级', '续费状态', '续费时间', '续费日期', '星期', '备注']);
     expect(rows).toHaveLength(3);
     const byName = (name: string) => rows.find((row) => row['学生姓名'] === name);
     expect(byName('甲')).toEqual({
-      学管: '郑淼林',
+      学管: '学管乙',
       学生姓名: '甲',
       学生ID: 'S001',
       年级: '初二',
@@ -241,7 +241,7 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
       备注: '',
     });
     // 未续费的也带上，状态与备注都写「未续费」
-    expect(byName('乙')).toMatchObject({ 学管: '林碧桃', 续费状态: '未续费', 续费日期: '', 备注: '未续费' });
+    expect(byName('乙')).toMatchObject({ 学管: '沈老师', 续费状态: '未续费', 续费日期: '', 备注: '未续费' });
     // 带月份上下文时，跨月续费的放进「不在本月」，不冒充 12 月某天
     expect(byName('丙')).toMatchObject({
       续费状态: '已续费',
@@ -250,7 +250,7 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
       星期: '',
       备注: '不在本月',
     });
-    // 学管按名册人数降序：郑淼林（2 人）在 林碧桃（1 人）前面
+    // 学管按名册人数降序：学管乙（2 人）在 沈老师（1 人）前面
     expect(rows.map((row) => row['学生姓名']).slice(0, 2)).toEqual(['甲', '丙']);
   });
 
@@ -272,9 +272,9 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     await user.type(screen.getByPlaceholderText('搜学生 / 学生ID'), '乙');
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
-    expect(filename).toBe('学生名单-郑淼林 · 续费名单.png');
+    expect(filename).toBe('学生名单-学管乙 · 续费名单.png');
     expect(sheet.subtitle).toContain('学管下钻 · 搜「乙」');
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['林碧桃']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['沈老师']);
     expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['乙']);
   });
 
@@ -284,11 +284,11 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     expect(downloadPngMock).toHaveBeenCalledTimes(1);
     const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
-    expect(filename).toBe('学生名单-郑淼林 · 续费名单.png');
-    expect(sheet.title).toBe('郑淼林 · 续费名单');
+    expect(filename).toBe('学生名单-学管乙 · 续费名单.png');
+    expect(sheet.title).toBe('学管乙 · 续费名单');
     expect(sheet.subtitle).toContain('3 人 / 2 位学管');
     expect(sheet.subtitle).toContain('学管下钻');
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林', '林碧桃']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['学管乙', '沈老师']);
     expect(sheet.sections[0].subheading).toBe('2 人 · 有备注 1');
     expect(sheet.sections[1].subheading).toBe('1 人 · 未续费 1');
     const zheng = sheet.sections[0].rows;
@@ -412,7 +412,7 @@ describe('DrillDrawer · 学管 / 科目 / 产品 / 合同下钻也能导出', (
         studentName: '甲',
         teacher: '王老师',
         teacherNo: null,
-        manager: '郑淼林',
+        manager: '学管乙',
         grade: '初二',
         subjectGroup: '理科',
         subject: '数学',
@@ -467,11 +467,11 @@ describe('DrillDrawer · 学管 / 科目 / 产品 / 合同下钻也能导出', (
     expect(csv.rows.map((row) => row['续科状态'])).toEqual(['该科已续', '本科未续·整生已续']);
     expect(csv.rows[0]['剩余小时']).toBe(12.5);
     expect(csv.rows[1]['剩余小时']).toBeNull();
-    // 筛掉 物理/赵老师 后，仅剩郑淼林这一块；图片页脚记录搜索词
+    // 筛掉 物理/赵老师 后，仅剩学管乙这一块；图片页脚记录搜索词
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     const { sheet, filename } = lastPng();
     expect(filename).toBe('下钻明细-科目续科下钻.png');
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['学管乙']);
     expect(sheet.sections[0].rows).toEqual([
       ['甲', 'S001', '初二', '数学', '王老师', '12.5', '该科已续'],
       ['乙', 'S002', '初二', '英语', '李老师', '—', '本科未续·整生已续'],

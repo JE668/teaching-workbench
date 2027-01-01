@@ -76,7 +76,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
   const followUps: Array<Record<string, unknown>> = [];
   let managerRows: Array<Record<string, unknown>> = [
     {
-      managerName: '郑淼林',
+      managerName: '学管乙',
       renew: { one2one: 40, one2many: 10, small: 2, other: 0, total: 52 },
       newsign: { one2one: 18, one2many: 4, small: 0, other: 0, total: 22 },
       renewedCount: 26,
@@ -98,7 +98,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
   const riskRows = Array.from({ length: riskCount }, (_, index) => ({
     studentKey: `S${String(index + 1).padStart(3, '0')}`,
     sourceRow: 7 + index,
-    managerName: '郑淼林',
+    managerName: '学管乙',
     studentId: `S${String(index + 1).padStart(3, '0')}`,
     studentName: riskCount === 1 ? '测试学生' : `测试学生 ${index + 1}`,
     grade: '五年级',
@@ -132,7 +132,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       rate: 55,
       classLast1: 33,
       classLast2: 38,
-      byManager: [{ key: '郑淼林', base: 40, renewed: 22, rate: 55 }],
+      byManager: [{ key: '学管乙', base: 40, renewed: 22, rate: 55 }],
       byGrade: [
         { key: '六年级', base: 20, renewed: 12, rate: 60 },
         { key: '初三', base: 20, renewed: 10, rate: 50 },
@@ -153,7 +153,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       nonDepositBase: 28,
       nonDepositRenewed: 13,
       nonDepositRate: 46.4,
-      byEmployee: [{ employee: '郑淼林', coupons: 22, amount: 110000, paid: 15, used: 3 }],
+      byEmployee: [{ employee: '学管乙', coupons: 22, amount: 110000, paid: 15, used: 3 }],
       byIntendedGrade: [{ grade: '六年级', coupons: 12, amount: 60000 }],
     },
     subject: {
@@ -195,7 +195,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       ],
       byManager: [
         {
-          manager: '郑淼林',
+          manager: '学管乙',
           cashflow: 300000,
           task: 400000,
           completion: 75,
@@ -262,7 +262,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     {
       studentId: 'S001',
       studentName: '李小四',
-      managerName: '郑淼林',
+      managerName: '学管乙',
       grade: '六年级',
       courseProduct: '数学一对一',
       enrollDays: 120,
@@ -274,7 +274,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     {
       studentId: 'S002',
       studentName: '王小明',
-      managerName: '郑淼林',
+      managerName: '学管乙',
       grade: '六年级',
       courseProduct: '英语一对一',
       enrollDays: 90,
@@ -286,7 +286,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     {
       studentId: 'S003',
       studentName: '赵小华',
-      managerName: '林家琪',
+      managerName: '学管甲',
       grade: '初三',
       courseProduct: '数学小班',
       enrollDays: null,
@@ -302,7 +302,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       studentName: '孙小科',
       teacher: '张明',
       teacherNo: 'T001',
-      manager: '郑淼林',
+      manager: '学管乙',
       grade: '六年级',
       subjectGroup: '理科',
       subject: '数学',
@@ -324,7 +324,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       studentName: '周小英',
       teacher: '李华',
       teacherNo: 'T002',
-      manager: '林家琪',
+      manager: '学管甲',
       grade: '初三',
       subjectGroup: '文科',
       subject: '英语',
@@ -346,7 +346,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       studentName: '吴小未',
       teacher: '王强',
       teacherNo: 'T003',
-      manager: '何欣渝',
+      manager: '学管丙',
       grade: '初三',
       subjectGroup: '理科',
       subject: '物理',
@@ -401,7 +401,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
             {
               reportId: 1,
               statMonth: '2026-11',
-              centerName: '小榄龙山学习中心',
+              centerName: '示例学习中心',
               uploadedAt: '2026-11-18 20:00:00',
               totalStudents: 40,
               prepaidCount: 15,
@@ -414,7 +414,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
             {
               reportId: 2,
               statMonth: '2026-10',
-              centerName: '小榄龙山学习中心',
+              centerName: '示例学习中心',
               uploadedAt: '2026-10-18 20:00:00',
               totalStudents: 36,
               prepaidCount: 12,
@@ -435,7 +435,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
             fileName: '2026年秋寒续费统计.xlsx',
             fileSize: 2403891,
             statMonth: '2026-11',
-            centerName: '小榄龙山学习中心',
+            centerName: '示例学习中心',
             rowCount: 547,
             errorCount: 0,
             status: 'committed',
@@ -446,7 +446,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
             fileName: '2026年秋季续费统计.xlsx',
             fileSize: 2300000,
             statMonth: '2026-10',
-            centerName: '小榄龙山学习中心',
+            centerName: '示例学习中心',
             rowCount: 540,
             errorCount: 0,
             status: 'committed',
@@ -472,14 +472,14 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       body = {
         matrix: {
           teachers: ['张明'],
-          managers: ['郑淼林', '林家琪', '李厚旺', '林碧桃', '何欣渝', '李文梅'],
+          managers: ['学管乙', '学管甲', '卫老师', '沈老师', '学管丙', '学管丁'],
           totalStudents: 20,
           totalPrepaid: 8,
           totalRenewed: 14,
           cells: [
             {
               teacherName: '张明',
-              managerName: '郑淼林',
+              managerName: '学管乙',
               studentCount: 20,
               prepaidCount: 8,
               renewedCount: 14,
@@ -526,7 +526,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     } else if (path.includes('/rate-overview')) {
       body = {
         overview: {
-          byManager: [{ managerName: '郑淼林', prepaidRate: 40, renewRate: 70 }],
+          byManager: [{ managerName: '学管乙', prepaidRate: 40, renewRate: 70 }],
           byGroup: [{ subjectGroup: '理科', prepaidRate: 40, renewRate: 70 }],
         },
       };
@@ -547,7 +547,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
           fileName: 'current.xlsx',
           fileSize: 1,
           statMonth: '2026-11',
-          centerName: '小榄龙山学习中心',
+          centerName: '示例学习中心',
           rowCount: 1,
           errorCount: 0,
           status: 'committed',
@@ -558,7 +558,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
           fileName: 'previous.xlsx',
           fileSize: 1,
           statMonth: '2026-10',
-          centerName: '小榄龙山学习中心',
+          centerName: '示例学习中心',
           rowCount: 1,
           errorCount: 0,
           status: 'committed',
@@ -642,7 +642,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     } else if (path.includes('/funnel')) {
       body = {
         reportId: 1,
-        rows: [{ managerName: '郑淼林', students: 20, classedLast2: 18, classedLast1: 15, renewed: 14 }],
+        rows: [{ managerName: '学管乙', students: 20, classedLast2: 18, classedLast1: 15, renewed: 14 }],
       };
     } else if (path.includes('/risk-list')) {
       const pageNumber = Math.max(1, Number(requestUrl.searchParams.get('page')) || 1);
@@ -925,8 +925,8 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByRole('heading', { name: '学管业绩', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '学管明细', exact: true })).toBeVisible();
 
-    // 郑淼林名下两个学生、一个续了：续生 1 / 2，业绩表自报的 22/40 只留在悬停里
-    const managerRow = page.getByRole('row', { name: /郑淼林/ });
+    // 学管乙名下两个学生、一个续了：续生 1 / 2，业绩表自报的 22/40 只留在悬停里
+    const managerRow = page.getByRole('row', { name: /学管乙/ });
     await expect(managerRow).toContainText('1 / 2');
     await expect(managerRow).toContainText('50.00%');
     await expect(page.getByTitle('业绩表口径：续费 22 / 带生 40')).toBeVisible();
@@ -965,7 +965,7 @@ test.describe('看板业务表达浏览器验收', () => {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toContain('续生率');
     const csv = await readFile((await download.path())!, 'utf8');
-    expect(csv).toContain('郑淼林');
+    expect(csv).toContain('学管乙');
     expect(errors).toEqual([]);
   });
 

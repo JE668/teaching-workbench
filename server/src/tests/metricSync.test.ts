@@ -32,7 +32,7 @@ function ownedReport(owner?: number): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES ('x.xlsx', NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-08 10:00:00')
+    VALUES ('x.xlsx', NULL, 1, '2026-12', '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-08 10:00:00')
   `,
     )
     .run(useOwner);
@@ -50,7 +50,7 @@ test('筛选项自适应：BI 说缺 grade_id 就补上，说 staff_account 不�
   const select = await (async () => {
     let attempt = 0;
     const reader: MetricReader = {
-      orgId: 'ORG0000000706',
+      orgId: 'ORG_DEMO',
       struct: async () => COLUMNS,
       rows: async (_code, given) => {
         attempt += 1;
@@ -114,7 +114,7 @@ test('parseNameError 认得出 BI 的两种参数报错', () => {
 test('同步一张报表：按月写事实，没取到值的列进 missing，状态记进 sync 表', async () => {
   const reportId = ownedReport();
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     struct: async () => COLUMNS,
     rows: async () => [
       { sum_month: 202612, income_total: 5000, income_rate: 80 },
@@ -145,7 +145,7 @@ test('同步一张报表：按月写事实，没取到值的列进 missing，状
 
 test('BI 授权过期：状态记 auth_expired，不写事实', async () => {
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     struct: async () => {
       throw new BiAuthError();
     },
@@ -200,7 +200,7 @@ test('看板按 3S 分组组装，没同步过的报表给 pending 而不是一�
 test('教学平台提取：率用分子合计除分母合计，行按上课日期分月落库', () => {
   const rows = [
     {
-      teacherName: '许迪麟',
+      teacherName: '钱老师',
       studentName: '张三',
       studentNo: 'S1',
       courseDate: '2026-11-03',
@@ -209,7 +209,7 @@ test('教学平台提取：率用分子合计除分母合计，行按上课日�
       courseNum: 1,
     },
     {
-      teacherName: '许迪麟',
+      teacherName: '钱老师',
       studentName: '李四',
       studentNo: 'S2',
       courseDate: '2026-11-18',
@@ -218,7 +218,7 @@ test('教学平台提取：率用分子合计除分母合计，行按上课日�
       courseNum: 1,
     },
     {
-      teacherName: '郑裕玲',
+      teacherName: '吴老师',
       studentName: '王五',
       studentNo: 'S3',
       courseDate: '2026-12-02',
@@ -272,7 +272,7 @@ test('parseNameError 也认得 SQL 的未知列与无法解析列报错', () => 
 test('饱和度只带它认识的筛选键，不再发送被 BI 拒绝的科组类型等列', async () => {
   let seen: Record<string, unknown> | null = null;
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     struct: async () => [
       { prop: 'sum_month', label: '年月' },
       { prop: 'saturation_value', label: '本月课消饱和度' },
@@ -286,7 +286,7 @@ test('饱和度只带它认识的筛选键，不再发送被 BI 拒绝的科组�
   const result = await syncMetricReport('subjectGroupSaturationMon', reader, { months: ['2026-11'] });
   assert.equal(result.status, 'succeeded');
   assert.deepEqual(seen, {
-    org_id: ['ORG0000000706'],
+    org_id: ['ORG_DEMO'],
     sum_month: ['202611'],
     subject_group_id: ['ALL_ID'],
     subject_id: ['ALL_ID'],
@@ -297,7 +297,7 @@ test('返学率按 BI 默认统计期取一次并写入所选月，不拿自然�
   let seen: Record<string, unknown> | null = null;
   let periodCalls = 0;
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     struct: async () => [
       { prop: 'period_name', label: '统计周期' },
       { prop: 'return_rate', label: '科次返学率' },
@@ -319,7 +319,7 @@ test('返学率按 BI 默认统计期取一次并写入所选月，不拿自然�
   assert.equal(result.rows, 1);
   assert.deepEqual(result.months, ['2026-12'], '统计期不是月报，只记录到最新所选月');
   assert.deepEqual(seen, {
-    org_id: ['ORG0000000706'],
+    org_id: ['ORG_DEMO'],
     dt: ['20271'],
     product_type: ['ALL_ID'],
     grade_id: ['GRADE_ALL_ID'],
@@ -346,7 +346,7 @@ test('通用指标里的现金流只复用本地快照，不再问返回空列�
     )
     .run(month);
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     struct: async () => {
       throw new Error('现金流指标不应再请求 /struct');
     },
@@ -383,26 +383,26 @@ test('周均指标逐组取周报：中心与科组事实分行保存，原始�
   const studentCode = 'rptXhPersonSubjectGroupStudentAvgWeek';
   const subjectGroups = [
     {
-      id: 'DAT0000000436',
+      id: 'DEPT_MATH',
       name: '数学组',
       subject: { hours: 307, total: 181, avg: 1.7 },
       student: { hours: 307, total: 181, avg: 1.7 },
     },
     {
-      id: 'DAT0000000440',
+      id: 'DEPT_SCIENCE',
       name: '理综组',
       subject: { hours: 127, total: 73, avg: 1.74 },
       student: { hours: 127, total: 66, avg: 1.92 },
     },
     {
-      id: 'DAT0000000443',
+      id: 'DEPT_ARTS',
       name: '文科组',
       subject: { hours: 204.34, total: 114, avg: 1.79 },
       student: { hours: 204.34, total: 107, avg: 1.91 },
     },
   ];
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     dimensions: async (tableId) => {
       assert.equal(tableId, 'subjectGroup');
       return [{ id: 'ALL_ID', name: '汇总' }, ...subjectGroups.map((item) => ({ id: item.id, name: item.name }))];
@@ -473,7 +473,7 @@ test('周均指标逐组取周报：中心与科组事实分行保存，原始�
   assert.deepEqual(subjectQueries[0].select.teacher_id, ['ALL_ID']);
   assert.deepEqual(
     subjectQueries.map((item) => (item.select.subject_group_id as string[])[0]),
-    ['ALL_ID', 'DAT0000000436', 'DAT0000000440', 'DAT0000000443'],
+    ['ALL_ID', 'DEPT_MATH', 'DEPT_SCIENCE', 'DEPT_ARTS'],
   );
   assert.equal('teacher_id' in seen.find((item) => item.code === studentCode)!.select, false);
   assert.match(subject.message, /2026-12-07 ~ 2026-12-13/);
@@ -528,9 +528,7 @@ test('周均指标逐组取周报：中心与科组事实分行保存，原始�
     archived.filter((row) => row.report_code === subjectCode).map((row) => row.subject_group_name),
     ['全中心', '数学组', '理综组', '文科组'],
   );
-  const artsArchive = archived.find(
-    (row) => row.report_code === studentCode && row.subject_group_id === 'DAT0000000443',
-  );
+  const artsArchive = archived.find((row) => row.report_code === studentCode && row.subject_group_id === 'DEPT_ARTS');
   assert.equal((JSON.parse(artsArchive!.payload) as Array<{ consume_hours: number }>)[0].consume_hours, 204.34);
   const raw = renewalDb
     .prepare('SELECT report_code, rows FROM renewal_metric_raw WHERE report_id = ? ORDER BY report_code')
@@ -584,18 +582,18 @@ test('逐组取数中途失败：不更新事实、中心 raw 或科组归档，
       '旧周',
       '2026-11-30',
       '2026-12-06',
-      'DAT0000000436',
+      'DEPT_MATH',
       '数学组',
       1,
       JSON.stringify([{ consume_hours: 1, old: true }]),
     );
   let calls = 0;
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     dimensions: async () => [
       { id: 'ALL_ID', name: '汇总' },
-      { id: 'DAT0000000436', name: '数学组' },
-      { id: 'DAT0000000440', name: '理综组' },
+      { id: 'DEPT_MATH', name: '数学组' },
+      { id: 'DEPT_SCIENCE', name: '理综组' },
     ],
     struct: async () => [
       { prop: 'week_id', label: '周' },
@@ -605,7 +603,7 @@ test('逐组取数中途失败：不更新事实、中心 raw 或科组归档，
     rows: async (_code, select) => {
       calls += 1;
       const groupId = String((select.subject_group_id as string[])[0]);
-      if (groupId === 'DAT0000000440') throw new BiQueryError('模拟理综组请求超时');
+      if (groupId === 'DEPT_SCIENCE') throw new BiQueryError('模拟理综组请求超时');
       return [
         {
           week_id: fetchedWeek,
@@ -664,10 +662,10 @@ test('历史周回填只归档两张周报的中心与逐科组原行，不改�
     .run(reportId, code, '2034-05', JSON.stringify([{ current: true }]));
   const target = settledWeekOf('2026-11-30');
   const reader: MetricReader = {
-    orgId: 'ORG0000000706',
+    orgId: 'ORG_DEMO',
     dimensions: async () => [
       { id: 'ALL_ID', name: '汇总' },
-      { id: 'DAT0000000436', name: '数学组' },
+      { id: 'DEPT_MATH', name: '数学组' },
     ],
     struct: async () => [
       { prop: 'week_id', label: '周' },
@@ -735,7 +733,7 @@ test('阶段评估行里没有上课日期，落库归到提取当月并说明�
       schoolYear: '2025-2026',
       term: '1',
       examType: '1',
-      rows: [{ teacherName: '许迪麟', studentName: '张三', mustUploadNum: 4, uploadNum: 3 }],
+      rows: [{ teacherName: '钱老师', studentName: '张三', mustUploadNum: 4, uploadNum: 3 }],
       warnings: [],
     },
     '2026-12-08',

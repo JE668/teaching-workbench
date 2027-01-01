@@ -171,8 +171,8 @@ const DETAIL: OpsTeachingServiceBoard = {
     { code: 'prepare', label: '课前备课', must: 1040, done: 500, rate: 48.1 },
   ],
   byTeacher: [
-    { teacher: '许迪麟', missing: 12, count: 3 },
-    { teacher: '郑裕玲', missing: 4, count: 1 },
+    { teacher: '钱老师', missing: 12, count: 3 },
+    { teacher: '吴老师', missing: 4, count: 1 },
   ],
   unfinished: {
     total: 4,
@@ -187,7 +187,7 @@ const DETAIL: OpsTeachingServiceBoard = {
         model: 'feedback',
         label: '课堂反馈',
         group: '数学组',
-        teacher: '许迪麟',
+        teacher: '钱老师',
         student: '张三',
         subject: '数学',
         date: '2026-12-03',
@@ -200,7 +200,7 @@ const DETAIL: OpsTeachingServiceBoard = {
         model: 'feedback',
         label: '课堂反馈',
         group: '文科组',
-        teacher: '郑裕玲',
+        teacher: '吴老师',
         student: '李四',
         subject: '英语',
         date: '2026-12-05',
@@ -213,7 +213,7 @@ const DETAIL: OpsTeachingServiceBoard = {
         model: 'tutorplan',
         label: '个辅方案',
         group: '数学组',
-        teacher: '许迪麟',
+        teacher: '钱老师',
         student: '王五',
         subject: '数学',
         date: '2026-12-08',
@@ -226,7 +226,7 @@ const DETAIL: OpsTeachingServiceBoard = {
         model: 'evaluate_analysis',
         label: '阶段评估',
         group: '数学组',
-        teacher: '许迪麟',
+        teacher: '钱老师',
         student: '赵六',
         subject: '数学',
         date: '—',
@@ -341,7 +341,7 @@ describe('Service3SView', () => {
     renderWithProviders(<Service3SView />);
     expect(await screen.findByText('未完成看板 · 谁还欠着')).toBeInTheDocument();
     expect(screen.getByText(/条未完成 · 缺口 16/)).toBeInTheDocument();
-    expect(screen.getAllByText(/许迪麟/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/钱老师/).length).toBeGreaterThan(0);
     expect(screen.getByText('张三')).toBeInTheDocument();
     expect(screen.getByText('王五')).toBeInTheDocument();
 
@@ -510,11 +510,11 @@ describe('Service3SView', () => {
     fetchDetail.mockResolvedValue(DETAIL);
     renderWithProviders(<Service3SView />);
     await screen.findByText('我的教学服务待办 · 今天先看这几件');
-    await userEvent.click(screen.getByRole('button', { name: '只看课堂反馈里 郑裕玲 的未完成' }));
+    await userEvent.click(screen.getByRole('button', { name: '只看课堂反馈里 吴老师 的未完成' }));
     expect(screen.getByText('李四')).toBeInTheDocument();
     expect(screen.queryByText('张三')).toBeNull();
     expect(screen.getByRole('button', { name: '课堂反馈 2' })).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(screen.getByRole('button', { name: '只看 郑裕玲 · 清除' }));
+    await userEvent.click(screen.getByRole('button', { name: '只看 吴老师 · 清除' }));
     expect(screen.getByText('张三')).toBeInTheDocument();
   });
 });

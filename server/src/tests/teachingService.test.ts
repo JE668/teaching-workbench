@@ -53,7 +53,7 @@ before(() => {
     [
       {
         科组: '数学组',
-        teacherName: '许迪麟',
+        teacherName: '钱老师',
         studentName: '张三',
         subjectName: '数学',
         courseDate: '2026-12-03',
@@ -63,7 +63,7 @@ before(() => {
       },
       {
         科组: '数学组',
-        teacherName: '许迪麟',
+        teacherName: '钱老师',
         studentName: '李四',
         subjectName: '数学',
         courseDate: '2026-12-04',
@@ -73,7 +73,7 @@ before(() => {
       },
       {
         科组: '文科组',
-        teacherName: '郑裕玲',
+        teacherName: '吴老师',
         studentName: '王五',
         subjectName: '英语',
         courseDate: '2026-12-05',
@@ -101,7 +101,7 @@ before(() => {
     [
       {
         科组: '数学组',
-        teacherName: '许迪麟',
+        teacherName: '钱老师',
         studentName: '张三',
         courseDate: '2026-12-03',
         mustUploadNum: 3,
@@ -109,7 +109,7 @@ before(() => {
       },
       {
         科组: '文科组',
-        teacherName: '郑裕玲',
+        teacherName: '吴老师',
         studentName: '王五',
         courseDate: '2026-12-05',
         mustUploadNum: 2,
@@ -231,7 +231,7 @@ describe('3S 科组拆分与未完成清单', () => {
     const zhang = board.unfinished.items.find((item) => item.student === '张三' && item.model === 'feedback')!;
     assert.equal(zhang.missing, 2);
     assert.equal(zhang.group, '数学组');
-    assert.equal(zhang.teacher, '许迪麟');
+    assert.equal(zhang.teacher, '钱老师');
     assert.equal(zhang.date, '2026-12-03');
     const prepare = board.unfinished.items.find((item) => item.model === 'prepare' && item.student === '张三')!;
     assert.equal(prepare.missing, 2);
@@ -244,7 +244,7 @@ describe('3S 科组拆分与未完成清单', () => {
         ['prepare', 1, 2],
       ],
     );
-    assert.deepEqual(board.byTeacher[0], { teacher: '许迪麟', missing: 4, count: 2 });
+    assert.deepEqual(board.byTeacher[0], { teacher: '钱老师', missing: 4, count: 2 });
   });
 
   test('超过 200 条未完成也全量返回，供页面分页和导出当前筛选', () => {

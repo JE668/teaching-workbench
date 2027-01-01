@@ -35,7 +35,7 @@ function wbReport(month: string): number {
   const inserted = renewalDb
     .prepare(
       'INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at) ' +
-        "VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')",
+        "VALUES (?, NULL, 1, ?, '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')",
     )
     .run('wb-' + month, month, WB_USER);
   return Number(inserted.lastInsertRowid);
@@ -46,7 +46,7 @@ function wbStudent(reportId: number, studentId: string, renewed: number): void {
     .prepare(
       'INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, 1)',
     )
-    .run(reportId, studentId, '学生' + studentId, '郑淼林', '初二', renewed);
+    .run(reportId, studentId, '学生' + studentId, '学管乙', '初二', renewed);
 }
 
 function wbSubject(reportId: number, studentId: string, subject: string, renewed: number | null): void {
@@ -54,7 +54,7 @@ function wbSubject(reportId: number, studentId: string, subject: string, renewed
     .prepare(
       'INSERT INTO renewal_subject_detail (report_id, student_id, student_name, teacher, manager, grade, subject, subject_renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
     )
-    .run(reportId, studentId, '学生' + studentId, '刘永棒', '郑淼林', '初二', subject, renewed);
+    .run(reportId, studentId, '学生' + studentId, '刘永棒', '学管乙', '初二', subject, renewed);
 }
 
 function wbManager(reportId: number, cashflow: number, task: number): void {
@@ -62,12 +62,12 @@ function wbManager(reportId: number, cashflow: number, task: number): void {
     .prepare(
       'INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)',
     )
-    .run(reportId, WB_USER, '郑淼林', task);
+    .run(reportId, WB_USER, '学管乙', task);
   renewalDb
     .prepare(
       `INSERT INTO renewal_live_perf
     (report_id, uploaded_by, person, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
-    VALUES (?, ?, '郑淼林', '首页学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`,
+    VALUES (?, ?, '学管乙', '首页学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`,
     )
     .run(reportId, WB_USER, cashflow, cashflow);
 }

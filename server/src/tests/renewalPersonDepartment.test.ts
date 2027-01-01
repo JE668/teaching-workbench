@@ -20,7 +20,7 @@ const CTX: DepartmentContext = {
   teachers: new Set(['戊']),
   organizations: new Map([
     ['甲', '学习管理部'],
-    ['乙', '小榄龙山学习中心'],
+    ['乙', '示例学习中心'],
     ['丙', '学习规划部'],
   ]),
 };
@@ -65,7 +65,7 @@ test('岗位原文优先于学管/老师集合，运营主任按合同类型分'
       ['丙', '班主任'],
       ['丁', '运营主任'],
     ]),
-    organizations: new Map([['甲', '小榄龙山学习中心']]),
+    organizations: new Map([['甲', '示例学习中心']]),
   };
   assert.deepEqual(departmentOf('甲', ctx), { department: '学习管理部', source: 'role' });
   assert.deepEqual(departmentOf('乙', ctx), { department: '个性化教学部', source: 'role' });

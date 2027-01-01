@@ -8,13 +8,18 @@ import {
   type BiSession,
 } from '../renewal/biClient.js';
 import { resolveMonthReport } from '../renewal/monthReport.js';
+import {
+  DEPT_ARTS_ID as PLATFORM_ARTS_ID,
+  DEPT_MATH_ID as PLATFORM_MATH_ID,
+  DEPT_SCIENCE_ID as PLATFORM_SCIENCE_ID,
+} from '../config/platform.js';
 
 /**
  * 月度指标的 BI 取数：一份 select、一次请求，把「三个月一拉」变成「一次拉三个月」。
  *
  * 关键口径（2026-12-12 用真实 BI 抓包核过）：
  *  - 月报表的 sum_month 必须是区间串 "202512$$202612"，传单月或别的键名 BI 直接 401/1002；
- *  - 三科组在 BI 里是一手维度：数学组 DAT0000000436 / 文科组 DAT0000000443 / 理综组 DAT0000000440；
+ *  - 三科组在 BI 里是一手维度：数学组 / 文科组 / 理综组各有一个维度 ID（由 DEPT_*_ID 环境变量配置）；
  *  - 营业收入没有科组维度，只有校区，所以它只进「校区合计」那列；
  *  - 个性化辅导科次也没有科组维度，但给了分科科次列，按语数英/理化生拆出三组。
  */
@@ -23,9 +28,9 @@ export const SUBJECT_GROUPS = ['数学组', '文科组', '理综组'] as const;
 export type SubjectGroup = (typeof SUBJECT_GROUPS)[number];
 
 export const GROUP_DIM_ID: Record<SubjectGroup, string> = {
-  数学组: 'DAT0000000436',
-  文科组: 'DAT0000000443',
-  理综组: 'DAT0000000440',
+  数学组: PLATFORM_MATH_ID,
+  文科组: PLATFORM_ARTS_ID,
+  理综组: PLATFORM_SCIENCE_ID,
 };
 
 /** 科目名 → 科组。快照表按科目落库，矩阵要按科组，映射只此一处。 */

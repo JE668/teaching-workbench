@@ -3493,7 +3493,7 @@ export function getPlanVsActual(reportId: number): PlanVsActualOverview {
     .all(reportId) as any[];
 
   const norm = (v: unknown) => String(v ?? '').trim();
-  // 业绩人员原文本形如「郑淼林(X49763)」，去掉括号工号才是学管姓名
+  // 业绩人员原文本形如「学管乙(X49763)」，去掉括号工号才是学管姓名
   const stripNo = (v: string) => v.replace(/[（(][^）)]*[）)]/g, '').trim();
 
   const map = new Map<string, PlanVsActualDto & { students: Set<string> }>();
@@ -3592,7 +3592,7 @@ export interface BiOffRosterPerf {
 
 /**
  * 业绩人员列里偶尔混进学习中心 / 部门这类机构行（代收、代录的汇总行），
- * 它不是签单人，说明段里不列出来 —— 否则「谁签的」会写成「小榄龙山学习中心」。
+ * 它不是签单人，说明段里不列出来 —— 否则「谁签的」会写成校区名。
  */
 function isOrgRow(person: string): boolean {
   return /(学习中心|校区|分公司|集团|部门)/.test(person);

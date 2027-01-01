@@ -46,7 +46,7 @@ import { copyText, saveBlob, relativeTime, localNowISO } from '../lib/utils';
 import { buildReportFilename } from '../lib/observation';
 
 const NEW = '__new__';
-const DEFAULT_CAMPUS = '小榄龙山学习中心';
+const DEFAULT_CAMPUS = '示例学习中心';
 
 /** 基本信息（不含评分结构）。评分结构单独存，因为它是一个数组，不能塞进表单键值 */
 interface BasicForm {

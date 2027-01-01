@@ -371,13 +371,13 @@ describe('听评课 Word 导出（docx）', () => {
   });
 
   test('签名取自「设置」，没填则回落登录用户名', async () => {
-    const pref = await req('PUT', '/api/auth/preferences', { token, body: { signature: '周江凌' } });
+    const pref = await req('PUT', '/api/auth/preferences', { token, body: { signature: '李老师' } });
     assert.equal(pref.status, 200);
-    assert.equal(pref.body.preferences.signature, '周江凌');
+    assert.equal(pref.body.preferences.signature, '李老师');
 
     const xml = await makeAndExport('【综合评价与建议】\n四、总体评价等级：良好');
     const signIdx = xml.indexOf('评课人签名：');
-    assert.ok(xml.slice(signIdx, signIdx + 80).includes('周江凌'), '签名应取偏好设置里的值');
+    assert.ok(xml.slice(signIdx, signIdx + 80).includes('李老师'), '签名应取偏好设置里的值');
 
     // 清空后回落登录用户名
     await req('PUT', '/api/auth/preferences', { token, body: { signature: '' } });

@@ -33,7 +33,7 @@ function makeRecon(overrides: Partial<RenewalRecon> = {}): RenewalRecon {
       {
         kind: 'extra_product',
         student: '陈思源',
-        person: '林碧桃',
+        person: '沈老师',
         productType: '小班',
         amount: 7080,
         reason: '小班不在个性化计划内，属额外签约',
@@ -41,14 +41,14 @@ function makeRecon(overrides: Partial<RenewalRecon> = {}): RenewalRecon {
       {
         kind: 'unplanned_student',
         student: '严芷慧',
-        person: '郑淼林',
+        person: '学管乙',
         productType: '一对一',
         amount: 500,
         reason: '续费分配里没有这名学生，整笔为超出计划',
       },
     ],
     byProduct: [{ productType: '一对一', amount: 90000, contracts: 15 }],
-    byPerson: [{ person: '郑淼林', personNo: 'X49763', amount: 90000, contracts: 15 }],
+    byPerson: [{ person: '学管乙', personNo: 'X49763', amount: 90000, contracts: 15 }],
     ...overrides,
   };
 }
@@ -68,7 +68,7 @@ describe('业绩对账三档', () => {
 
   it('按人员与产品拆分，人员带工号', () => {
     render(<ReconciliationView recon={makeRecon()} />);
-    expect(screen.getAllByText('郑淼林').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('学管乙').length).toBeGreaterThan(0);
     expect(screen.getByText('X49763')).toBeInTheDocument();
     expect(screen.getAllByText('一对一').length).toBeGreaterThan(0);
   });
@@ -91,7 +91,7 @@ describe('业绩对账三档', () => {
     const user = userEvent.setup();
     render(<ReconciliationView recon={makeRecon()} />);
 
-    await user.selectOptions(screen.getByLabelText('按归人筛选'), '林碧桃');
+    await user.selectOptions(screen.getByLabelText('按归人筛选'), '沈老师');
     expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 条');
     expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('陈思源');
     expect(screen.queryByTestId('gap-unplanned_student')).not.toBeInTheDocument();
@@ -105,17 +105,17 @@ describe('业绩对账三档', () => {
     render(
       <ReconciliationView
         recon={makeRecon({
-          byPerson: [{ person: '郑淼林(X49763)', personNo: 'X49763', amount: 90000, contracts: 15 }],
+          byPerson: [{ person: '学管乙(X49763)', personNo: 'X49763', amount: 90000, contracts: 15 }],
         })}
       />,
     );
 
     // 业绩人员写「姓名(工号)」，差额行的归人只有姓名，两边要能对上
-    await user.click(screen.getByRole('button', { name: '看差额 郑淼林' }));
+    await user.click(screen.getByRole('button', { name: '看差额 学管乙' }));
     expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 条');
-    expect(screen.getByLabelText('按归人筛选')).toHaveValue('郑淼林');
+    expect(screen.getByLabelText('按归人筛选')).toHaveValue('学管乙');
 
-    await user.click(screen.getByRole('button', { name: '看差额 郑淼林' }));
+    await user.click(screen.getByRole('button', { name: '看差额 学管乙' }));
     expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
   });
 

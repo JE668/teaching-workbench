@@ -27,17 +27,41 @@ logging.basicConfig(
 log = logging.getLogger("data_tool")
 
 # --- 🎯 核心配置 ---
+
+def _https_env(name, fallback):
+    """读取第三方平台 https 地址；默认用中性占位，避免把真实域名写进仓库。"""
+    raw = (os.environ.get(name) or "").strip()
+    url = (raw or fallback).rstrip("/")
+    if not url.startswith("https://"):
+        raise ValueError(f"{name} 必须是合法的 https 地址，当前值：{url}")
+    return url
+
+
+TEACHING_BASE = _https_env("TEACHING_BASE_URL", "https://teaching.example.test")
+SSO_BASE = _https_env("SSO_BASE_URL", "https://login.example.test")
+
+
+def _env(name, fallback):
+    """环境变量取值：空串/纯空白视为未设置。
+
+    compose 里写 ${BRANCH_ID:-} 时变量一定存在（只是值为空），
+    os.environ.get(name, fallback) 会返回 ""，校区就变成全空的假 ID，
+    抓取"成功"但一条数据都没有 —— 比不设置更难排查。
+    """
+    raw = os.environ.get(name)
+    return raw.strip() if raw and raw.strip() else fallback
+
 URL_CONFIG = {
-    "feedback": "https://teaching.xiaojiaoyu100.com/tea_api/v1/mon/feedback/detail",
-    "tutorplan": "https://teaching.xiaojiaoyu100.com/tea_api/v1/mon/tutorplan/detail", 
-    "evaluate_analysis": "https://teaching.xiaojiaoyu100.com/tea_api/v1/mon/evaluateanalysis/detail",
-    "prepare": "https://teaching.xiaojiaoyu100.com/tea_api/management/statistics/v2/1v1/prepare-leasons/details"
+    "feedback": TEACHING_BASE + "/tea_api/v1/mon/feedback/detail",
+    "tutorplan": TEACHING_BASE + "/tea_api/v1/mon/tutorplan/detail",
+    "evaluate_analysis": TEACHING_BASE + "/tea_api/v1/mon/evaluateanalysis/detail",
+    "prepare": TEACHING_BASE + "/tea_api/management/statistics/v2/1v1/prepare-leasons/details",
 }
 
 DEPT_MAP = {
-    "math": {"name": "数学组", "id": "DAT0000000436"},
-    "science": {"name": "理综组", "id": "DAT0000000440"},
-    "arts": {"name": "文科组", "id": "DAT0000000443"}
+    "math": {"name": "数学组", "id": _env("DEPT_MATH_ID", "DEPT_MATH")},
+    "science": {"name": "理综组", "id": _env("DEPT_SCIENCE_ID", "DEPT_SCIENCE")},
+    "arts": {"name": "文科组", "id": _env("DEPT_ARTS_ID", "DEPT_ARTS")},
 }
 
 # 按 fetch_id 隔离每次查询的数据，避免多用户/多次查询互相覆盖
@@ -238,13 +262,13 @@ def _handle_unexpected(error):
         "hint": "本地日志 .service-logs/teaching-data-tool.log；容器 docker logs teaching-workbench-teaching-data --tail 50",
     }), 500
 
-# --- 晓教育统一登录（员工账号中心）自动登录配置 ---
+# --- 统一登录（员工账号中心）自动登录配置 ---
 # 链路：POST /v2/user/signin（密码 RSA 加密）→ 拿 next(含 code) → 跟随 302 →
 #       GET /tea_api/v1/oauth2/callback?code= → access-token
-SSO_BASE = "https://login.xiaojiaoyu100.com"
+# 地址由 SSO_BASE_URL / TEACHING_BASE_URL 环境变量配置（见上方）。
 SSO_SIGNIN = SSO_BASE + "/v2/user/signin"
 SSO_NEXT_PREFIX = SSO_BASE  # next 为相对路径，如 /oauth2/teaching?code=XXX
-TEACHING_CALLBACK = "https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code={code}"
+TEACHING_CALLBACK = TEACHING_BASE + "/tea_api/v1/oauth2/callback?code={code}"
 # SSO 站密码加密用的 RSA 公钥（PKCS#1，前端 bundle 内置）
 SSO_RSA_PUB = "-----BEGIN RSA PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwgYdR3wRh2U4cZ1wSO/p\naFGK/YvZIJL629GC6QG5UqiohU3ecMb04eJ7a3FeszVv+q0FXoVZgBhpSMGzwXsW\nkwU8swM3SZ0MZdo40EiPgKvEguqB93KvHyNZm3LFFvQkLmFFSYrJFYJZo5aHadz2\nl5XkIMjcd2SAeEQH1zOnpQe18saYFopCt4GGbKdKu82fdPxfolFXZrxThwGAe4xT\nZwGPJIlmG73pxot04ENhUctQY/uz7GbrsTpZ5KwqimvCuNxsJGSSOhaZ/UCoQjZ9\nPtKiU8+UfkwECJctcAkagG2LXMcDMMo0/HrEVDbv0hmO5uNBow4RI+efzAZvJ4qS\nOQIDAQAB\n-----END RSA PUBLIC KEY-----"
 
@@ -279,23 +303,12 @@ def _release_two_step_cooldown(bucket, expires_at):
             TWO_STEP_SEND_COOLDOWNS.pop(bucket, None)
 
 # --- 校区 / 分支机构配置 ---
-# 默认值用于小榄龙山学习中心；换校区时优先用环境变量，前端也可临时覆盖
-def _env(name, fallback):
-    """环境变量取值：空串/纯空白视为未设置。
-
-    compose 里写 ${BRANCH_ID:-} 时变量一定存在（只是值为空），
-    os.environ.get(name, fallback) 会返回 ""，校区就变成全空的假 ID，
-    抓取"成功"但一条数据都没有 —— 比不设置更难排查。
-    """
-    raw = os.environ.get(name)
-    return raw.strip() if raw and raw.strip() else fallback
-
-
+# 默认值为中性占位；换校区时优先用环境变量，前端也可临时覆盖
 DEFAULT_CAMPUS = {
-    "branchId":  _env("BRANCH_ID",  "ff808081482d0c3801482d2a301a0003"),
-    "branchName": _env("BRANCH_NAME", "中山分公司"),
-    "campusId":  _env("CAMPUS_ID",  "ORG0000000706"),
-    "campusName": _env("CAMPUS_NAME", "小榄龙山学习中心"),
+    "branchId":  _env("BRANCH_ID",  "BRANCH_DEMO"),
+    "branchName": _env("BRANCH_NAME", "示例分公司"),
+    "campusId":  _env("CAMPUS_ID",  "ORG_DEMO"),
+    "campusName": _env("CAMPUS_NAME", "示例学习中心"),
 }
 
 # --- 抓取参数 ---
@@ -562,6 +575,8 @@ def config():
         # workbench 侧鉴权走 JWT（代理层透传 Authorization），不再使用访问口令
         "passcodeRequired": bool(TOOL_PASSCODE),
         "jwtRequired": True,
+        # 前端「打开统一登录页」按钮用；地址来自 SSO_BASE_URL，未配置时为占位域名
+        "ssoAuthPage": SSO_AUTH_PAGE,
     })
 
 @api_route('/login', methods=['POST'])

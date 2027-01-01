@@ -213,7 +213,7 @@ describe('observationV2 编解码（纯函数）', () => {
 describe('buildObservationDocxV2（结构断言）', () => {
   test('20 个占位符全部替换，零残留', async () => {
     const buf = await buildObservationDocxV2({
-      campus: '小榄龙山学习中心',
+      campus: '示例学习中心',
       teacher: '王老师',
       subject: '数学',
       type: '新授课',
@@ -237,7 +237,7 @@ describe('buildObservationDocxV2（结构断言）', () => {
 
   test('得分落进 R4–R11 的得分格，总分 = 相加', async () => {
     const buf = await buildObservationDocxV2({
-      campus: '小榄龙山学习中心',
+      campus: '示例学习中心',
       teacher: '王老师',
       subject: '数学',
       type: '新授课',
@@ -269,7 +269,7 @@ describe('buildObservationDocxV2（结构断言）', () => {
   test('填充不新增段落（合并格不会被撑高）', async () => {
     const tplXml = await readDocumentXml(fs.readFileSync(path.resolve('templates', OBSERVATION_TEMPLATE_V2)));
     const buf = await buildObservationDocxV2({
-      campus: '小榄龙山学习中心',
+      campus: '示例学习中心',
       teacher: '王老师',
       subject: '数学',
       type: '新授课',
@@ -289,7 +289,7 @@ describe('buildObservationDocxV2（结构断言）', () => {
 
   test('待优化格去粗体并竖直居中，签名格水平竖直居中', async () => {
     const buf = await buildObservationDocxV2({
-      campus: '小榄龙山学习中心',
+      campus: '示例学习中心',
       teacher: '王老师',
       subject: '数学',
       type: '复习课',
@@ -370,7 +370,7 @@ describe('buildObservationDocxV2（结构断言）', () => {
   test('从报告正文直接生成：分与总分同源', async () => {
     const buf = await buildObservationDocxV2FromReport(
       {
-        campus: '小榄龙山学习中心',
+        campus: '示例学习中心',
         teacher: '王老师',
         subject: '数学',
         type: '新授课',

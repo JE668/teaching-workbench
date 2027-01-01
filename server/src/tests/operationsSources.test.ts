@@ -27,7 +27,7 @@ function makeReport(name: string, statMonth: string, owner?: number): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-08 10:00:00')
+    VALUES (?, NULL, 1, ?, '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-08 10:00:00')
   `,
     )
     .run(name, statMonth, useOwner);
@@ -52,7 +52,7 @@ function addLesson(
     INSERT INTO renewal_lesson_session
       (report_id, course_id, lesson_date, lesson_month, student_id, student_name, grade, manager, teacher,
        subject_group, subject, product_type, scheduled_hours, actual_hours, status, attendance, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, '初二', '郑淼林', '许迪麟', '数学组', '数学', ?, ?, ?, ?, '准时上课', 2)
+    VALUES (?, ?, ?, ?, ?, ?, '初二', '学管乙', '钱老师', '数学组', '数学', ?, ?, ?, ?, '准时上课', 2)
   `,
     )
     .run(
@@ -79,7 +79,7 @@ function addBi(
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
        subject, teacher, teacher_no, product_character, product_type, consume_hours, real_amount, total_amount,
        promotion_amount, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, '初二', '郑淼林', 'X49763', '数学', '许迪麟', 'X80468', '常驻', ?, ?, 600, 620, 20, '2026-12-08 11:00:00', ?)
+    VALUES (?, ?, ?, ?, ?, '初二', '学管乙', 'X49763', '数学', '钱老师', 'X80468', '常驻', ?, ?, 600, 620, 20, '2026-12-08 11:00:00', ?)
   `);
   for (let i = 0; i < opts.students; i += 1) {
     insert.run(
@@ -100,7 +100,7 @@ function addMonthly(reportId: number, month: string, sessions: number, actual: n
     .prepare(
       `
     INSERT INTO renewal_consumption_monthly (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours)
-    VALUES (?, ?, '许迪麟', ?, ?, ?, 0, 0)
+    VALUES (?, ?, '钱老师', ?, ?, ?, 0, 0)
   `,
     )
     .run(reportId, month, sessions, actual, actual);
@@ -203,7 +203,7 @@ test('本月还没有结课事件时，churn.latestMonth 说出最近有数的�
     .prepare(
       `
     INSERT INTO renewal_close_event (report_id, student_name, student_id, subject, manager, teacher, month, status, grade, source_row)
-    VALUES (?, '陈嘉莹', 'S1', '数学', '郑淼林', '许迪麟', '2026-11', '结课', '初二', 3)
+    VALUES (?, '陈嘉莹', 'S1', '数学', '学管乙', '钱老师', '2026-11', '结课', '初二', 3)
   `,
     )
     .run(reportId);

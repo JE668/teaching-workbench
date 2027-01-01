@@ -91,7 +91,7 @@ function cleanForFilename(s: string): string {
     .trim();
 }
 
-/** 文件名：星火个性化教学听评课表 10.17 周江凌.docx —— 第三段是**被听课老师**，不是评课人签名 */
+/** 文件名：星火个性化教学听评课表 10.17 李老师.docx —— 第三段是**被听课老师**，不是评课人签名 */
 export function buildDocxFilename(observedAt: string, teacherName: string): string {
   const date = formatDateForFilename(observedAt);
   const who = cleanForFilename(teacherName) || '被听课老师';

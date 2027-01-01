@@ -23,7 +23,7 @@ function perf(
 ): void {
   renewalDb
     .prepare(
-      "INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, person_no, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row) VALUES (?, ?, '2026-12', '学管甲', 'M1', ?, ?, ?, '一对一', 0, ?, 0, 0, 0, ?, ?, 1)",
+      "INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, person_no, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row) VALUES (?, ?, '2026-12', '学管乙', 'M1', ?, ?, ?, '一对一', 0, ?, 0, 0, 0, ?, ?, 1)",
     )
     .run(reportId, USER, student, grade, opts.type ?? '续费合同', renew, renew, opts.bonus ?? 'USER_USER');
 }

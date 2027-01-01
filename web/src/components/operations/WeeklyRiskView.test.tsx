@@ -70,7 +70,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU001',
           studentName: '张三',
           grade: '初二',
-          manager: '林家琪',
+          manager: '学管甲',
           managerNo: 'X95089',
           statusFlag: '在读',
           productTypes: ['1对1'],
@@ -89,7 +89,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU002',
           studentName: '李四',
           grade: '初三',
-          manager: '郑淼林',
+          manager: '学管乙',
           managerNo: 'X49763',
           statusFlag: '结课',
           productTypes: ['1对1'],
@@ -108,7 +108,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU003',
           studentName: '王五',
           grade: '初一',
-          manager: '林家琪',
+          manager: '学管甲',
           managerNo: 'X95089',
           statusFlag: '在读',
           productTypes: ['1对1'],
@@ -133,7 +133,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU003',
           studentName: '王五',
           grade: '初一',
-          manager: '林家琪',
+          manager: '学管甲',
           subject: '数学',
           group: '数学组',
           teachers: ['张老师'],
@@ -147,7 +147,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU001',
           studentName: '张三',
           grade: '初二',
-          manager: '林家琪',
+          manager: '学管甲',
           subject: '物理',
           group: '理综组',
           teachers: ['李老师'],
@@ -161,7 +161,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU002',
           studentName: '李四',
           grade: '初三',
-          manager: '郑淼林',
+          manager: '学管乙',
           subject: '数学',
           group: '数学组',
           teachers: [],
@@ -184,7 +184,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU002',
           studentName: '李四',
           grade: '初三',
-          manager: '郑淼林',
+          manager: '学管乙',
           managerNo: 'X49763',
           statusFlag: '在读',
           productTypes: ['1对1'],
@@ -201,7 +201,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU003',
           studentName: '王五',
           grade: '初一',
-          manager: '林家琪',
+          manager: '学管甲',
           managerNo: 'X95089',
           statusFlag: '在读',
           productTypes: ['1对1'],
@@ -229,7 +229,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU003',
           studentName: '王五',
           grade: '初一',
-          manager: '林家琪',
+          manager: '学管甲',
           managerNo: 'X95089',
           statusFlag: '在读',
           productTypes: ['1对1'],
@@ -246,7 +246,7 @@ const BOARD: WeeklyRiskBoard = {
           studentId: 'STU001',
           studentName: '张三',
           grade: '初二',
-          manager: '林家琪',
+          manager: '学管甲',
           managerNo: 'X95089',
           statusFlag: '在读',
           productTypes: ['1对1'],
@@ -307,7 +307,7 @@ describe('WeeklyRiskView 单科周均调控', () => {
     const user = userEvent.setup();
     render(<WeeklyRiskView />);
     const table = await screen.findByRole('table', { name: 'A · 本周与下周均未排科次名单' });
-    const managerChip = screen.getByRole('button', { name: /^林家琪 2 科次$/ });
+    const managerChip = screen.getByRole('button', { name: /^学管甲 2 科次$/ });
     await user.click(managerChip);
     expect(screen.getByText(/筛出 2 \/ 共 3 个科次 · 当前学管 2 个科次/)).toBeTruthy();
     expect(within(table).getByText('张三')).toBeTruthy();

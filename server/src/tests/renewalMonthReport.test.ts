@@ -27,7 +27,7 @@ function addReport(userId: number, statMonth: string, fileHash: string | null, f
       `
     INSERT INTO renewal_report
       (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note)
-    VALUES (?, ?, 0, ?, '小榄龙山学习中心', ?, 0, 0, 'committed', 'seed')
+    VALUES (?, ?, 0, ?, '示例学习中心', ?, 0, 0, 'committed', 'seed')
   `,
     )
     .run(fileName, fileHash, statMonth, userId);
@@ -100,7 +100,7 @@ test('老库合并：同月两条报告并成 Excel 那条，业绩行跟着搬�
   const owner = newOwner('merge');
   const excel = addReport(owner, '2026-06', null, 'xuke.xlsx');
   const boss = addReport(owner, '2026-06', 'boss:202606', 'Boss 业绩同步 2026-06');
-  addPerf(boss, '郑淼林', '张三');
+  addPerf(boss, '学管乙', '张三');
 
   const result = mergeMonthReports();
 
@@ -110,7 +110,7 @@ test('老库合并：同月两条报告并成 Excel 那条，业绩行跟着搬�
     .prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ? AND stat_month = ?')
     .get(owner, '2026-06') as { n: number };
   assert.equal(left.n, 1);
-  const perf = renewalDb.prepare('SELECT report_id FROM renewal_actual_perf WHERE person = ?').get('郑淼林') as
+  const perf = renewalDb.prepare('SELECT report_id FROM renewal_actual_perf WHERE person = ?').get('学管乙') as
     { report_id: number } | undefined;
   assert.equal(Number(perf?.report_id), excel);
 });

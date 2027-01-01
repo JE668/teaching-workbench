@@ -34,9 +34,9 @@ describe('科目周转', () => {
     const balance = renewalDb.prepare(
       'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '郑淼林', '数学', '在读', 100);
-    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '郑淼林', '英语', '在读', 50);
-    balance.run(reportId, '2026-12-18', 'S2', '李四', '初三', '郑淼林', '数学', '停课', 30);
+    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '学管乙', '数学', '在读', 100);
+    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '学管乙', '英语', '在读', 50);
+    balance.run(reportId, '2026-12-18', 'S2', '李四', '初三', '学管乙', '数学', '停课', 30);
     const consume = renewalDb.prepare(
       'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, student_name, subject, consume_hours) VALUES (?, ?, ?, ?, ?, ?)',
     );

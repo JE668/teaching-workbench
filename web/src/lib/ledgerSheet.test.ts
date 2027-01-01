@@ -32,7 +32,7 @@ function row(overrides: Partial<ManagerLedgerRow> & { manager: string }): Manage
 const LEDGER: ManagerLedger = {
   rows: [
     row({
-      manager: '郑淼林',
+      manager: '学管乙',
       students: 107,
       hours: 7719.4,
       renewRate: 66.67,
@@ -46,7 +46,7 @@ const LEDGER: ManagerLedger = {
       refundContracts: 14,
     }),
     row({
-      manager: '林碧桃',
+      manager: '沈老师',
       students: 73,
       hours: 4724.5,
       renewRate: 58.33,
@@ -127,7 +127,7 @@ const TURNOVER: SubjectTurnover = {
 describe('ledgerSheet', () => {
   it('一行学管一格一列：课时带 h、空值写破折号、金额带千分位', () => {
     expect(ledgerRowCells(LEDGER.rows[0])).toEqual([
-      '郑淼林',
+      '学管乙',
       '7719.4h',
       '791.7h',
       '346.2h',
@@ -140,7 +140,7 @@ describe('ledgerSheet', () => {
       '40',
     ]);
     expect(ledgerRowCells(LEDGER.rows[1])).toEqual([
-      '林碧桃',
+      '沈老师',
       '4724.5h',
       '—',
       '—',
@@ -209,7 +209,7 @@ describe('ledgerSheet', () => {
   it('整批没有业绩表时本月退费写破折号，不是 0', () => {
     const bare = {
       ...LEDGER,
-      rows: [row({ manager: '郑淼林', hours: 100 })],
+      rows: [row({ manager: '学管乙', hours: 100 })],
       totals: { ...LEDGER.totals, refund: null, refundContracts: 0 },
     };
     expect(ledgerRowCells(bare.rows[0])[9]).toBe('—');

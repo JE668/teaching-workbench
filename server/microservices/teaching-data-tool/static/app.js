@@ -75,6 +75,7 @@ async function initConfig() {
         });
         const hint = document.getElementById('campus-hint');
         if (hint) hint.innerText = (c.branchName || '-') + ' / ' + (c.campusName || '-');
+        window.__SSO_AUTH_PAGE = res.ssoAuthPage || '';
     } catch (e) { /* 离线也能用，只是没有默认值 */ }
 
     // 日期默认：没有任何值时取当月
@@ -269,7 +270,8 @@ function backToLogin() {
 }
 
 function openAuthPage() {
-    window.open('https://login.xiaojiaoyu100.com/index/user/authenticate', '_blank');
+    // 统一登录页地址由后端 /config 下发（来自 .env 的 SSO_BASE_URL），不在前端硬编码
+    window.open(window.__SSO_AUTH_PAGE || '', '_blank');
     return false;
 }
 

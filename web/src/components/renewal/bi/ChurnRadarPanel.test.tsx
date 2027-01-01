@@ -21,7 +21,7 @@ function row(overrides: Partial<ChurnRadarRow>): ChurnRadarRow {
     studentKey: 'id:S1',
     studentId: 'S1',
     studentName: '甲同学',
-    owner: '林碧桃',
+    owner: '沈老师',
     grade: '初二',
     subject: '数学',
     remainingHours: 12,
@@ -66,7 +66,7 @@ function payload(overrides: Partial<ChurnRadarPayload> = {}): ChurnRadarPayload 
         studentKey: 'id:S2',
         studentId: 'S2',
         studentName: '乙同学',
-        owner: '郑淼林',
+        owner: '学管乙',
         subject: '英语',
         remainingHours: 3,
         lastWeekHours: 1,
@@ -157,7 +157,7 @@ describe('ChurnRadarPanel 科次流失雷达', () => {
     await user.type(within(card).getByLabelText('搜索流失风险名单'), '乙');
     expect(within(table).getAllByRole('row')).toHaveLength(2);
     expect(within(table).getByText('乙同学')).toBeInTheDocument();
-    await user.selectOptions(within(card).getByLabelText('按流失风险学管筛选'), '郑淼林');
+    await user.selectOptions(within(card).getByLabelText('按流失风险学管筛选'), '学管乙');
     expect(within(table).getAllByRole('row')).toHaveLength(2);
   });
 

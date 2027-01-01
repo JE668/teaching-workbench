@@ -34,17 +34,17 @@ describe('停课复课清单', () => {
     const register = renewalDb.prepare(
       'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, grade, manager, manager_no, student_status, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    register.run(reportId, '2026-12-18', 'S1', '张三', '高二', '郑淼林', 'X1', '停课', 100);
-    register.run(reportId, '2026-12-18', 'S2', '李四', '初三', '郑淼林', 'X1', '在读', 50);
-    register.run(reportId, '2026-12-18', 'S3', '王五', '高一', '林碧桃', 'X2', '停课', 1.5);
+    register.run(reportId, '2026-12-18', 'S1', '张三', '高二', '学管乙', 'X1', '停课', 100);
+    register.run(reportId, '2026-12-18', 'S2', '李四', '初三', '学管乙', 'X1', '在读', 50);
+    register.run(reportId, '2026-12-18', 'S3', '王五', '高一', '沈老师', 'X2', '停课', 1.5);
 
     const balance = renewalDb.prepare(
       'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, manager_no, subject, subject_status, course_product, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '郑淼林', 'X1', '数学', '停课', '一对一', 259.6);
-    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '郑淼林', 'X1', '语文', '在读', '一对一', 10);
-    balance.run(reportId, '2026-12-18', 'S2', '李四', '初三', '郑淼林', 'X1', '数学', '停课', '一对一', 77);
-    balance.run(reportId, '2026-12-18', 'S2', '李四', '初三', '郑淼林', 'X1', '英语', '停课', '一对多', 5);
+    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '学管乙', 'X1', '数学', '停课', '一对一', 259.6);
+    balance.run(reportId, '2026-12-18', 'S1', '张三', '高二', '学管乙', 'X1', '语文', '在读', '一对一', 10);
+    balance.run(reportId, '2026-12-18', 'S2', '李四', '初三', '学管乙', 'X1', '数学', '停课', '一对一', 77);
+    balance.run(reportId, '2026-12-18', 'S2', '李四', '初三', '学管乙', 'X1', '英语', '停课', '一对多', 5);
 
     const event = renewalDb.prepare(
       'INSERT INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -105,7 +105,7 @@ describe('停课复课清单', () => {
     assert.equal(s3.pausedSource, 'student');
     assert.equal(s3.subject, PAUSED_SUBJECT_UNKNOWN);
     assert.equal(s3.remainingHours, 1.5);
-    assert.equal(s3.manager, '林碧桃');
+    assert.equal(s3.manager, '沈老师');
 
     assert.equal(board.meta.snapshotDate, '2026-12-18');
     assert.equal(board.meta.balanceSnapshot, '2026-12-18');
@@ -122,12 +122,12 @@ describe('停课复课清单', () => {
       .prepare(
         'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, grade, manager, student_status, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(reportId, '2026-12-18', 'P1', '张三', '高二', '郑淼林', '停课', 30);
+      .run(reportId, '2026-12-18', 'P1', '张三', '高二', '学管乙', '停课', 30);
     renewalDb
       .prepare(
         'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(reportId, '2026-12-18', 'P1', '张三', '高二', '郑淼林', '数学', '停课', 30);
+      .run(reportId, '2026-12-18', 'P1', '张三', '高二', '学管乙', '数学', '停课', 30);
     renewalDb
       .prepare(
         'INSERT INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?, ?)',

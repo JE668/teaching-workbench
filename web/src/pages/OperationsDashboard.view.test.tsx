@@ -25,7 +25,7 @@ vi.mock('../api/client', () => ({
 }));
 
 const OVERVIEW = {
-  meta: { centerName: '小榄龙山学习中心', statMonth: '2026-12' },
+  meta: { centerName: '示例学习中心', statMonth: '2026-12' },
   consumption: {
     months: [
       {
@@ -92,10 +92,10 @@ const OVERVIEW = {
     refundRate: 0,
     byProduct: [{ label: '一对一', amount: 100000, contracts: 5, detailRows: 5 }],
     byGrade: [{ label: '初三', amount: 100000, contracts: 5, detailRows: 5 }],
-    byManager: [{ label: '郑淼林', amount: 100000, contracts: 5, detailRows: 5, students: 4 }],
+    byManager: [{ label: '学管乙', amount: 100000, contracts: 5, detailRows: 5, students: 4 }],
     byContractType: [{ label: '续费合同', amount: 100000, contracts: 5, detailRows: 5 }],
-    byPerson: [{ person: '郑淼林', amount: 100000, contracts: 5, detailRows: 5, refund: 0, isManager: true }],
-    topStudents: [{ student: '学生甲', grade: '初三', product: '一对一', manager: '郑淼林', amount: 30000 }],
+    byPerson: [{ person: '学管乙', amount: 100000, contracts: 5, detailRows: 5, refund: 0, isManager: true }],
+    topStudents: [{ student: '学生甲', grade: '初三', product: '一对一', manager: '学管乙', amount: 30000 }],
   },
 } as unknown as OperationsOverview;
 
@@ -116,7 +116,7 @@ const REPORTS = [
     reportId: 3,
     fileName: '续费统计.xlsx',
     statMonth: '2026-12',
-    centerName: '小榄龙山学习中心',
+    centerName: '示例学习中心',
     uploadedAt: '2026-12-06',
   },
 ];

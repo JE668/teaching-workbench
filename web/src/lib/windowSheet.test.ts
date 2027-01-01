@@ -11,7 +11,7 @@ function row(over: Partial<RenewalWindowRow>): RenewalWindowRow {
     subject: '数学',
     studentStatus: '在读',
     subjectStatus: '在读',
-    manager: '郑淼林',
+    manager: '学管乙',
     managerNo: 'X1',
     remainingHours: 4,
     stopDate: null,
@@ -22,7 +22,7 @@ function row(over: Partial<RenewalWindowRow>): RenewalWindowRow {
 
 describe('windowSheet', () => {
   it('一行一个科次，剩余课时带 h，空字段给破折号', () => {
-    expect(windowRowCells(row({}))).toEqual(['张三', '初三', '数学', '4h', '在读', '—', '2025-03-01', '郑淼林']);
+    expect(windowRowCells(row({}))).toEqual(['张三', '初三', '数学', '4h', '在读', '—', '2025-03-01', '学管乙']);
     expect(windowRowCells(row({ remainingHours: 7.25 }))[3]).toBe('7.3h');
     expect(windowRowCells(row({ manager: null }))[7]).toBe('未分配学管');
   });

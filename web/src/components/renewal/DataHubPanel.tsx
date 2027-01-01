@@ -93,7 +93,7 @@ function finishedCount(job: DataSyncJob): number {
 /**
  * 数据接入中心：一处登录三家，一处看本地库有什么。
  *
- * BI、BOSS、教学平台现在共用同一套晓教育账号登录：一次 SSO 同时换出三个会话。
+ * BI、BOSS、教学平台现在共用同一套数据平台账号登录：一次 SSO 同时换出三个会话。
  * 登录完统一跑后台同步任务，再把每张表落了多少行显示出来。
  */
 export default function DataHubPanel({ onChanged }: Props) {
@@ -155,7 +155,7 @@ export default function DataHubPanel({ onChanged }: Props) {
     [load, onChanged, success, toastError],
   );
 
-  // 一次晓教育账号登录换出三个会话：续科/业绩已由授权控件直接同步，
+  // 一次数据平台账号登录换出三个会话：续科/业绩已由授权控件直接同步，
   // 这里只补 BI 其余下游板块与教学平台 3S，没授权的那一侧不碰。
   const afterBiLogin = useCallback(
     (sources?: { bi: boolean; boss: boolean; teaching?: boolean }) => {
@@ -203,7 +203,7 @@ export default function DataHubPanel({ onChanged }: Props) {
     <Card className="overflow-hidden">
       <CardHeader
         title="数据接入中心"
-        description="BI、BOSS、教学平台共用一次晓教育账号登录；登录后自动把数据同步进本地库，下面就是库里现在有什么。"
+        description="BI、BOSS、教学平台共用一次数据平台账号登录；登录后自动把数据同步进本地库，下面就是库里现在有什么。"
         icon={<Database className="h-5 w-5 text-brand-600" />}
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -287,7 +287,9 @@ export default function DataHubPanel({ onChanged }: Props) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-slate-700/60">
           <div>
-            <p className="text-sm font-medium text-slate-900 dark:text-white">晓教育账号登录（BI / BOSS / 教学平台）</p>
+            <p className="text-sm font-medium text-slate-900 dark:text-white">
+              数据平台账号登录（BI / BOSS / 教学平台）
+            </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               一次登录同时换 BI、BOSS 与教学平台的会话，登录完自动各同步一次；BI / BOSS 也可以在授权面板里分别粘
               Cookie。

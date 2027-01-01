@@ -20,7 +20,7 @@ function digest(overrides: Partial<WorkbenchDigest> = {}): WorkbenchDigest {
     report: {
       reportId: 4,
       statMonth: '2026-12',
-      centerName: '小榄龙山学习中心',
+      centerName: '示例学习中心',
       uploadedAt: '2026-12-07 09:00:00',
       biSyncedAt: '2026-12-11 08:30:00',
     },
@@ -47,7 +47,7 @@ describe('WorkbenchBrief', () => {
     renderWithProviders(<WorkbenchBrief />);
 
     await waitFor(() => expect(screen.getByText('今日经营')).toBeInTheDocument());
-    expect(screen.getByText('2026-12-12 · 小榄龙山学习中心')).toBeInTheDocument();
+    expect(screen.getByText('2026-12-12 · 示例学习中心')).toBeInTheDocument();
     expect(screen.getByText('2026-12 续生率')).toBeInTheDocument();
     expect(screen.getByText('60.91%')).toBeInTheDocument();
     expect(screen.getByText('已续 134 / 220 人')).toBeInTheDocument();

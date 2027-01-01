@@ -237,7 +237,7 @@ export default function ExtractionForm({ value, onChange, onSubmit, connected, b
 
           {!connected && (
             <p className="rounded-xl bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-              请先在上方连接晓教育平台，再开始提取。
+              请先在上方连接数据平台，再开始提取。
             </p>
           )}
           <div className="flex flex-col gap-3 border-t border-slate-100 dark:border-slate-700 pt-5 sm:flex-row sm:items-center sm:justify-between">

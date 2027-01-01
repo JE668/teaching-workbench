@@ -34,23 +34,23 @@ describe('学管综合管理台账', () => {
     const register = renewalDb.prepare(
       'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    register.run(reportId, '2026-12-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10.5);
-    register.run(reportId, '2026-12-18', 'S002', '李四', '小榄中学', '在读', '郑淼林', 'X1', 4);
-    register.run(reportId, '2026-12-18', 'S003', '王五', '古镇中学', '在读', '林碧桃', 'X2', 8);
+    register.run(reportId, '2026-12-18', 'S001', '张三', '小榄中学', '在读', '学管乙', 'X1', 10.5);
+    register.run(reportId, '2026-12-18', 'S002', '李四', '小榄中学', '在读', '学管乙', 'X1', 4);
+    register.run(reportId, '2026-12-18', 'S003', '王五', '古镇中学', '在读', '沈老师', 'X2', 8);
     // 更早的快照不参与：旧快照里的学生不能重复计数
-    register.run(reportId, '2026-12-11', 'S009', '旧快照学生', '古镇中学', '在读', '林碧桃', 'X2', 99);
+    register.run(reportId, '2026-12-11', 'S009', '旧快照学生', '古镇中学', '在读', '沈老师', 'X2', 99);
 
     const detail = renewalDb.prepare(
       'INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, renewed) VALUES (?, ?, ?, ?, ?, ?)',
     );
-    detail.run(reportId, 'S001', '张三', '郑淼林', '初二', 1);
-    detail.run(reportId, 'S002', '李四', '郑淼林', '初二', 0);
-    detail.run(reportId, 'S003', '王五', '林碧桃', '初一', 1);
+    detail.run(reportId, 'S001', '张三', '学管乙', '初二', 1);
+    detail.run(reportId, 'S002', '李四', '学管乙', '初二', 0);
+    detail.run(reportId, 'S003', '王五', '沈老师', '初一', 1);
     // 只有续生率记录、没有在册记录的学生也要出现，避免学管漏人
-    detail.run(reportId, 'S004', '赵六', '李文梅', '初三', 0);
+    detail.run(reportId, 'S004', '赵六', '学管丁', '初三', 0);
 
     const ledger = getManagerLedger(reportId);
-    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
+    const zheng = ledger.rows.find((row) => row.manager === '学管乙');
     assert.ok(zheng);
     assert.equal(zheng.students, 2);
     assert.equal(zheng.hours, 14.5);
@@ -60,14 +60,14 @@ describe('学管综合管理台账', () => {
     assert.equal(zheng.renewRate, 50);
     assert.deepEqual(zheng.notRenewedStudents, ['李四·初二']);
 
-    const li = ledger.rows.find((row) => row.manager === '李文梅');
+    const li = ledger.rows.find((row) => row.manager === '学管丁');
     assert.ok(li);
     assert.equal(li.students, 0);
     assert.equal(li.renewStudents, 1);
     assert.equal(li.renewRate, 0);
     // 旧快照的学生不进任何学管
     assert.equal(
-      ledger.rows.some((row) => row.manager === '林碧桃' && row.students === 2),
+      ledger.rows.some((row) => row.manager === '沈老师' && row.students === 2),
       false,
     );
     assert.equal(ledger.totals.students, 3);
@@ -81,23 +81,23 @@ describe('学管综合管理台账', () => {
     const register = renewalDb.prepare(
       'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    register.run(reportId, '2026-12-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10);
-    register.run(reportId, '2026-12-18', 'S002', '李四', '古镇中学', '在读', '林碧桃', 'X2', 6);
+    register.run(reportId, '2026-12-18', 'S001', '张三', '小榄中学', '在读', '学管乙', 'X1', 10);
+    register.run(reportId, '2026-12-18', 'S002', '李四', '古镇中学', '在读', '沈老师', 'X2', 6);
 
     const coupon = renewalDb.prepare(
       'INSERT INTO renewal_deposit_coupon (report_id, employee, amount, created_at, use_status, pay_status, student_id, student_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
     // 一张券挂两个不同学管的学生：金额各 250，张数两人各 1
-    coupon.run(reportId, '郑淼林', 500, '2026-11-20 10:00:00', '正常', '未支付', 'S001,S002', '张三,李四');
-    // 一张只归郑淼林
-    coupon.run(reportId, '郑淼林', 300, '2026-11-21 10:00:00', '正常', '未支付', 'S001', '张三');
+    coupon.run(reportId, '学管乙', 500, '2026-11-20 10:00:00', '正常', '未支付', 'S001,S002', '张三,李四');
+    // 一张只归学管乙
+    coupon.run(reportId, '学管乙', 300, '2026-11-21 10:00:00', '正常', '未支付', 'S001', '张三');
     // 已支付与已取消都不算待收
-    coupon.run(reportId, '郑淼林', 999, '2026-11-22 10:00:00', '正常', '已支付', 'S001', '张三');
-    coupon.run(reportId, '林碧桃', 888, '2026-11-23 10:00:00', '已作废', '已取消', 'S002', '李四');
+    coupon.run(reportId, '学管乙', 999, '2026-11-22 10:00:00', '正常', '已支付', 'S001', '张三');
+    coupon.run(reportId, '沈老师', 888, '2026-11-23 10:00:00', '已作废', '已取消', 'S002', '李四');
 
     const ledger = getManagerLedger(reportId);
-    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
-    const lin = ledger.rows.find((row) => row.manager === '林碧桃');
+    const zheng = ledger.rows.find((row) => row.manager === '学管乙');
+    const lin = ledger.rows.find((row) => row.manager === '沈老师');
     assert.ok(zheng && lin);
     assert.equal(zheng.depositUnpaid, 550);
     assert.equal(zheng.depositCoupons, 2);
@@ -115,14 +115,14 @@ describe('学管综合管理台账', () => {
     const perf = renewalDb.prepare(
       'INSERT INTO renewal_actual_perf (report_id, person, renew_amount) VALUES (?, ?, ?)',
     );
-    perf.run(reportId, '郑淼林(X49763)', 1200);
-    perf.run(reportId, '郑淼林(X49763)', 800);
-    perf.run(reportId, '林碧桃（X138492）', 500);
+    perf.run(reportId, '学管乙(X49763)', 1200);
+    perf.run(reportId, '学管乙(X49763)', 800);
+    perf.run(reportId, '沈老师（X138492）', 500);
 
     const ledger = getManagerLedger(reportId);
     assert.equal(ledger.meta.perfSource, 'actual_perf');
-    assert.equal(ledger.rows.find((row) => row.manager === '郑淼林')?.perf, 2000);
-    assert.equal(ledger.rows.find((row) => row.manager === '林碧桃')?.perf, 500);
+    assert.equal(ledger.rows.find((row) => row.manager === '学管乙')?.perf, 2000);
+    assert.equal(ledger.rows.find((row) => row.manager === '沈老师')?.perf, 500);
     assert.equal(ledger.totals.perf, 2500);
 
     const emptyReport = seedReport(userIdOf(token), '2026-11');
@@ -141,28 +141,28 @@ describe('学管综合管理台账', () => {
     const perf = renewalDb.prepare(
       'INSERT INTO renewal_actual_perf (report_id, person, renew_amount) VALUES (?, ?, ?)',
     );
-    perf.run(reportId, '郑淼林(X49763)', 1200);
-    perf.run(reportId, '林碧桃(X138492)', 500);
+    perf.run(reportId, '学管乙(X49763)', 1200);
+    perf.run(reportId, '沈老师(X138492)', 500);
 
     const live = renewalDb.prepare(
       'INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, refund_amount) VALUES (?, ?, ?, ?, ?)',
     );
     // 同一学管两张退费合同：金额相加、合同数相加；退费金额是负数也要按绝对值算
-    live.run(reportId, userIdOf(token), '2026-12', '郑淼林(X49763)', -6000);
-    live.run(reportId, userIdOf(token), '2026-12', '郑淼林(X49763)', 200);
+    live.run(reportId, userIdOf(token), '2026-12', '学管乙(X49763)', -6000);
+    live.run(reportId, userIdOf(token), '2026-12', '学管乙(X49763)', 200);
     // 11 月的历史退费不计进本月
-    live.run(reportId, userIdOf(token), '2026-11', '郑淼林(X49763)', 9000);
+    live.run(reportId, userIdOf(token), '2026-11', '学管乙(X49763)', 9000);
     // 没写业绩人员的退费行不进任何学管，避免造出一个空名学管
     live.run(reportId, userIdOf(token), '2026-12', '', 4820);
 
     const ledger = getManagerLedger(reportId);
     assert.equal(ledger.meta.refundMonth, '2026-12');
-    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
+    const zheng = ledger.rows.find((row) => row.manager === '学管乙');
     assert.ok(zheng);
     assert.equal(zheng.refund, 6200);
     assert.equal(zheng.refundContracts, 2);
     // 有业绩表但这个月没退过费：写 0，不是 null
-    const lin = ledger.rows.find((row) => row.manager === '林碧桃');
+    const lin = ledger.rows.find((row) => row.manager === '沈老师');
     assert.ok(lin);
     assert.equal(lin.refund, 0);
     assert.equal(lin.refundContracts, 0);
@@ -193,24 +193,24 @@ describe('学管综合管理台账', () => {
     const register = renewalDb.prepare(
       'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, grade, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    register.run(reportId, '2026-12-18', 'S001', '张三', '初二', '小榄中学', '在读', '郑淼林', 'X1', 10);
-    register.run(reportId, '2026-12-18', 'S002', '李四', '初二', '小榄中学', '停课', '郑淼林', 'X1', 8);
-    register.run(reportId, '2026-12-18', 'S003', '王五', '初一', '小榄中学', '停课', '郑淼林', 'X1', 4.5);
-    register.run(reportId, '2026-12-18', 'S004', '赵六', '初三', '古镇中学', '在读', '林碧桃', 'X2', 6);
+    register.run(reportId, '2026-12-18', 'S001', '张三', '初二', '小榄中学', '在读', '学管乙', 'X1', 10);
+    register.run(reportId, '2026-12-18', 'S002', '李四', '初二', '小榄中学', '停课', '学管乙', 'X1', 8);
+    register.run(reportId, '2026-12-18', 'S003', '王五', '初一', '小榄中学', '停课', '学管乙', 'X1', 4.5);
+    register.run(reportId, '2026-12-18', 'S004', '赵六', '初三', '古镇中学', '在读', '沈老师', 'X2', 6);
 
     const consume = renewalDb.prepare(
       'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, student_name, manager, manager_no, subject, consume_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
     // 上月 100h 不能混进本月：只取 MAX(stat_month) 那一档
-    consume.run(reportId, '2026-11', 'S001', '张三', '郑淼林', 'X1', '数学', 100);
-    consume.run(reportId, '2026-12', 'S001', '张三', '郑淼林', 'X1', '数学', 3);
+    consume.run(reportId, '2026-11', 'S001', '张三', '学管乙', 'X1', '数学', 100);
+    consume.run(reportId, '2026-12', 'S001', '张三', '学管乙', 'X1', '数学', 3);
     // 同一学生同月两个科目：学生数只算一次，小时相加
-    consume.run(reportId, '2026-12', 'S001', '张三', '郑淼林', 'X1', '英语', 1);
-    consume.run(reportId, '2026-12', 'S004', '赵六', '林碧桃', 'X2', '语文', 0.5);
+    consume.run(reportId, '2026-12', 'S001', '张三', '学管乙', 'X1', '英语', 1);
+    consume.run(reportId, '2026-12', 'S004', '赵六', '沈老师', 'X2', '语文', 0.5);
 
     const ledger = getManagerLedger(reportId);
-    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
-    const lin = ledger.rows.find((row) => row.manager === '林碧桃');
+    const zheng = ledger.rows.find((row) => row.manager === '学管乙');
+    const lin = ledger.rows.find((row) => row.manager === '沈老师');
     assert.ok(zheng && lin);
 
     // 停课课时是剩余课时的子集：仍算在 22.5h 里，不重复扣减
@@ -240,7 +240,7 @@ describe('学管综合管理台账', () => {
       .prepare(
         'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(noConsume, '2026-10-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10);
+      .run(noConsume, '2026-10-18', 'S001', '张三', '小榄中学', '在读', '学管乙', 'X1', 10);
     const bare = getManagerLedger(noConsume);
     assert.equal(bare.rows[0].turnoverRate, null);
     assert.equal(bare.meta.consumeMonth, null);
@@ -257,24 +257,24 @@ describe('学管综合管理台账', () => {
     const register = renewalDb.prepare(
       'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    register.run(reportId, '2026-12-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10);
+    register.run(reportId, '2026-12-18', 'S001', '张三', '小榄中学', '在读', '学管乙', 'X1', 10);
     register.run(reportId, '2026-12-18', 'S002', '李四', '小榄中学', '在读', '外区顾问', 'X9', 20);
     const perf = renewalDb.prepare(
       'INSERT INTO renewal_actual_perf (report_id, person, renew_amount) VALUES (?, ?, ?)',
     );
-    perf.run(reportId, '郑淼林(X1)', 1200);
+    perf.run(reportId, '学管乙(X1)', 1200);
     perf.run(reportId, '外区顾问(X9)', 5000);
-    // 业绩人员在「设置归属」里的部门：郑淼林=学习管理部，外区顾问=学习规划部
+    // 业绩人员在「设置归属」里的部门：学管乙=学习管理部，外区顾问=学习规划部
     const manual = renewalDb.prepare(
       'INSERT INTO renewal_person_department (user_id, person, department) VALUES (?, ?, ?)',
     );
-    manual.run(userId, '郑淼林', '学习管理部');
+    manual.run(userId, '学管乙', '学习管理部');
     manual.run(userId, '外区顾问', '学习规划部');
 
     const ledger = getManagerLedger(reportId, { userId, department: '学习管理部' });
     assert.deepEqual(
       ledger.rows.map((row) => row.manager),
-      ['郑淼林'],
+      ['学管乙'],
       '学管看板只留学习管理部人员',
     );
     assert.equal(

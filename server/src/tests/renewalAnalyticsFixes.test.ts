@@ -178,22 +178,22 @@ test('学管矩阵下钻不再引用不存在的列，能按学管过滤学生',
     .prepare(
       `
     INSERT INTO student_funnel (report_id, manager_name, student_id, student_name, grade, renewed, source_row)
-    VALUES (?, '学管甲', 'S1', '学生A', '初二', 0, 2), (?, '学管乙', 'S2', '学生B', '初一', 0, 3)
+    VALUES (?, '学管乙', 'S1', '学生A', '初二', 0, 2), (?, '学管甲', 'S2', '学生B', '初一', 0, 3)
   `,
     )
     .run(id, id);
 
-  const page = getCellDetail({ reportId: id, type: 'mentor', rowKey: '甲', colKey: '学管甲', page: 1, pageSize: 50 });
+  const page = getCellDetail({ reportId: id, type: 'mentor', rowKey: '甲', colKey: '学管乙', page: 1, pageSize: 50 });
   assert.equal(page.total, 1);
   assert.equal(page.rows[0].studentName, '学生A');
-  assert.equal(page.rows[0].managerName, '学管甲');
+  assert.equal(page.rows[0].managerName, '学管乙');
 });
 
 test('定金券关联学生按逗号拆开去重，不把「空」和线索算成人', () => {
   const id = freshReport();
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_deposit_coupon (report_id, employee, amount, use_status, pay_status, student_id, student_name, grade, source_row)
-    VALUES (?, '何欣渝', 500, '未使用', '已支付', ?, ?, '初二', ?)
+    VALUES (?, '学管丙', 500, '未使用', '已支付', ?, ?, '初二', ?)
   `);
   insert.run(id, 'STU1,STU2,空,空', '张三,李四,家长(线索),未知(线索)', 2);
   insert.run(id, 'STU2,空,空,空', '李四,空,空,空', 3);
@@ -208,7 +208,7 @@ test('多期趋势按请求的 tab 取数，不拿学管表冒充学段', () => 
   const id = freshReport();
   renewalDb
     .prepare(
-      "UPDATE renewal_report SET uploaded_by = 9001, stat_month = '2026-12', center_name = '小榄龙山学习中心' WHERE id = ?",
+      "UPDATE renewal_report SET uploaded_by = 9001, stat_month = '2026-12', center_name = '示例学习中心' WHERE id = ?",
     )
     .run(id);
   addTeacher(id, 'stage', '甲', '数学组', 2, 1, 1);

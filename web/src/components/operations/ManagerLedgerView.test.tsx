@@ -225,7 +225,7 @@ function makeRealLedger(): ManagerLedger {
       grade: '六年级',
       managerKey: 'no:X139801',
       managerNo: 'X139801',
-      managerName: '何欣渝',
+      managerName: '学管丙',
       status: '在读',
       restHours: registerOnly ? 60 : 106,
       restHoursSource: 'register',
@@ -247,7 +247,7 @@ function makeRealLedger(): ManagerLedger {
       {
         managerKey: 'no:X139801',
         managerNo: 'X139801',
-        managerName: '何欣渝',
+        managerName: '学管丙',
         students: 399,
         inClassStudents: 399,
         stopStudents: 0,

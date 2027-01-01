@@ -4,9 +4,9 @@
 
 | 数据 | 来源 | 落表 | 看板位置 |
 | --- | --- | --- | --- |
-| 续科率（5 分钟）科次明细 | `bi.xiaojiaoyu100.com` `rptRenewSubjectDetailRtMon` | `renewal_subject_detail` | 续科率；**科次数按 (学生 ID, 科目) 去重**，同一学生同一科被 1对1 / 1对多 拆成多行的只算 1 个科次（明细行数另存为 `rawRows` 只做展示） |
-| 续生率学生明细（实时） | `bi.xiaojiaoyu100.com` `oooRenewStudentDetailRtMon` | `renewal_student_detail` | 续生率 |
-| 个人业绩统计 | `xhboss.xiaojiaoyu100.com` `ReportAction/getContractBonusStaff.do` | `renewal_live_perf` | 现金流 |
+| 续科率（5 分钟）科次明细 | BI 平台 `rptRenewSubjectDetailRtMon` | `renewal_subject_detail` | 续科率；**科次数按 (学生 ID, 科目) 去重**，同一学生同一科被 1对1 / 1对多 拆成多行的只算 1 个科次（明细行数另存为 `rawRows` 只做展示） |
+| 续生率学生明细（实时） | BI 平台 `oooRenewStudentDetailRtMon` | `renewal_student_detail` | 续生率 |
+| 个人业绩统计 | BOSS 平台 `ReportAction/getContractBonusStaff.do` | `renewal_live_perf` | 现金流 |
 
 Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任务额、学管带生量的唯一来源。
 
@@ -28,12 +28,12 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
 
 ### 账号登录（推荐）
 
-1. 填晓教育的工号/手机号 + 密码（与「教学数据提取」同一套账号）；勾了「记住账号密码」就只在第一次填；
+1. 填数据平台的工号/手机号 + 密码（与「教学数据提取」同一套账号）；勾了「记住账号密码」就只在第一次填；
 2. 服务端**分别起两条互不相通的登录通道**（两个独立 Cookie 罐、两个待验证会话）：
    - **BI / BOSS 通道**：密码用登录页里那把 2048 位 RSA 公钥按 PKCS#1 v1.5 加密 → `POST /v2/user/signin`（next 空）→
      跟 `/index/user/info` + `/v2/user/info` → `/oauth2/bi` 换 BI token、`/oauth2/boss` 换 Boss 的 `SPRING-SESSION-ID`；
    - **教学平台通道**：同样 `signin`，但 `next: '/oauth2/teaching'` → `GET /oauth2/teaching` 拿 code →
-     `GET https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=` 拿 `access-token`，写进当前账号的教学平台会话；
+     `GET <TEACHING_BASE_URL>/tea_api/v1/oauth2/callback?code=` 拿 `access-token`，写进当前账号的教学平台会话；
 3. 两边各发各的二次验证（见下）；**两边都通过后**才返回完整结果，自动各同步一次；密码只用于这一次换会话，日志里从不出现明文（见下方「记住密码」）。
 
 **双二次验证**：实测 BI / BOSS 与教学平台各要过一次自己的二次验证，同一个 SSO 会话只过一次码并不能让两边都通过。
@@ -83,14 +83,14 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 
 ### 粘贴 Cookie（退路）
 
-**只贴 SSO 一条**：在 `login.xiaojiaoyu100.com` 任一请求头复制整行 Cookie，
+**只贴 SSO 一条**：在 `<SSO_BASE_URL>` 任一请求头复制整行 Cookie，
 服务端用同一套兑换链换出 BI + Boss 两边会话（`POST /api/renewal/sso/adopt`）。
 
 **分别贴两边**（最老的路径，仍然保留）：
 
-1. BI：登录 `bi.xiaojiaoyu100.com`，DevTools → Network → 任意 `/api/v2.0` 请求 → 复制整行 `Cookie`，
+1. BI：登录 BI 平台，DevTools → Network → 任意 `/api/v2.0` 请求 → 复制整行 `Cookie`，
    保存后立刻探活（`/vodka/count`），返回当月科次数；
-2. Boss：登录 `xhboss.xiaojiaoyu100.com`，打开「个人业绩统计」，复制任意 `/eduboss/*.do` 的
+2. Boss：登录 BOSS 平台，打开「个人业绩统计」，复制任意 `/eduboss/*.do` 的
    `Cookie`；**必须含 `SPRING-SESSION-ID`**，否则只拿到 60 字节空壳 HTML。
 
 存储位置：`$DATA_DIR/bi-session.json` 与 `$DATA_DIR/boss-session.json`，权限 0600，

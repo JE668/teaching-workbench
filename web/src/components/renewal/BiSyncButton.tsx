@@ -5,7 +5,7 @@
  * 定时任务在 cookie 过期后只会每天静默失败一次，人还以为数据是新的。
  * 改成「登录工作台后自动同步一次 + 这里手动补一次」，每次同步都留真实时刻。
  *
- * 为什么分两个按钮：续科/续生（bi.xiaojiaoyu100.com）与个人业绩（xhboss）是两套接口、
+ * 为什么分两个按钮：续科/续生（BI）与个人业绩（BOSS）是两套接口、
  * 两串 cookie，任一侧过期不该把另一侧也标红。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -759,11 +759,11 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
 
           {authTab === 'account' && (
             <div className="mt-3">
-              <p className="font-medium text-slate-800 dark:text-slate-100">用晓教育账号登录</p>
+              <p className="font-medium text-slate-800 dark:text-slate-100">用数据平台账号登录</p>
               <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
                 {lanes
                   ? '账号密码已通过。BI / BOSS 和教学平台各要过一次自己的二次验证：两张卡分别收码、分别填码，两边都通过后一起登录三个系统。'
-                  : '同一个晓教育账号，一次登录拿到 BI（续科率 / 续生率）、Boss（个人业绩）与教学平台（3S 数据）。两边各发各的二次验证码（可以一条短信、一条企业微信），都通过才完成登录。'}
+                  : '同一个数据平台账号，一次登录拿到 BI（续科率 / 续生率）、Boss（个人业绩）与教学平台（3S 数据）。两边各发各的二次验证码（可以一条短信、一条企业微信），都通过才完成登录。'}
               </p>
               {lanes ? (
                 <div className="mt-2 space-y-2">
@@ -970,7 +970,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
               <div className="mt-3">
                 <p className="font-medium text-slate-800 dark:text-slate-100">只贴 SSO 的 Cookie（一次管两边）</p>
                 <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
-                  在 <span className="font-mono">login.xiaojiaoyu100.com</span> 任一请求里复制整行 Cookie，
+                  在 <span className="font-mono">SSO_BASE_URL</span> 对应站点的任一请求里复制整行 Cookie，
                   服务端用它分别换出 BI token 与 Boss 会话，比贴两遍省事。
                 </p>
                 <textarea
@@ -992,7 +992,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
               <div className="my-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                 <p className="font-medium text-slate-800 dark:text-slate-100">BI 授权（续科率 / 续生率）</p>
                 <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
-                  在浏览器登录 <span className="font-mono">bi.xiaojiaoyu100.com</span>，打开 DevTools → Network →
+                  在浏览器登录 <span className="font-mono">BI_BASE_URL</span> 对应站点，打开 DevTools → Network →
                   任意一条 <span className="font-mono">/api/v2.0</span> 请求 → Request Headers → 复制整行 Cookie 的值，
                   粘贴到这里。只存在服务器本地（0600），不写日志。
                 </p>
@@ -1024,7 +1024,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
                 <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                   <p className="font-medium text-slate-800 dark:text-slate-100">业绩授权（Boss 校长）</p>
                   <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
-                    在 <span className="font-mono">xhboss.xiaojiaoyu100.com</span> 登录后，打开「个人业绩统计」页面，
+                    在 <span className="font-mono">BOSS_BASE_URL</span> 对应站点登录后，打开「个人业绩统计」页面，
                     DevTools → Network → 任何一条 <span className="font-mono">ReportAction</span> 请求 → 复制整行
                     Cookie。 必须包含 <span className="font-mono">SPRING-SESSION-ID</span>，少它服务端只回空页。
                   </p>

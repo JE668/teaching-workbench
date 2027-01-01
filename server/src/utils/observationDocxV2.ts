@@ -80,7 +80,7 @@ function injectInlineKeepStyle(out: string, tag: string, value: string): string 
 }
 
 export interface ObservationDocxV2Data {
-  /** 校区（默认小榄龙山学习中心） */
+  /** 校区（默认取 CAMPUS_NAME 环境变量，未配置时为占位值） */
   campus: string;
   /** 授课教师 = 被听课老师 */
   teacher: string;

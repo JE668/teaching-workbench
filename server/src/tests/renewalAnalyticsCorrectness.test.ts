@@ -161,7 +161,7 @@ before(() => {
     reportId: modernReportId,
     studentId: 'S001',
     studentName: '同名学生',
-    managerName: '学管甲',
+    managerName: '学管乙',
     grade: '高一',
     sourceRow: 101,
   });
@@ -170,7 +170,7 @@ before(() => {
     reportId: modernReportId,
     studentId: 'S001',
     studentName: '同名学生',
-    managerName: '学管甲',
+    managerName: '学管乙',
     grade: '高一',
     sourceRow: 102,
   });
@@ -178,7 +178,7 @@ before(() => {
     reportId: modernReportId,
     studentId: 'S002',
     studentName: '同名学生',
-    managerName: '学管乙',
+    managerName: '学管甲',
     grade: '高三',
     sourceRow: 103,
   });
@@ -237,7 +237,7 @@ before(() => {
     reportId: legacyReportId,
     studentId: 'L001',
     studentName: '旧生甲',
-    managerName: '旧学管甲',
+    managerName: '旧学管乙',
     grade: '初二',
     sourceRow: 201,
   });
@@ -245,7 +245,7 @@ before(() => {
     reportId: legacyReportId,
     studentId: 'L002',
     studentName: '同名旧生',
-    managerName: '旧学管乙',
+    managerName: '旧学管甲',
     grade: '高一',
     sourceRow: 202,
   });
@@ -305,8 +305,8 @@ test('同名学生按不同 ID 保留学管、年级、状态和独立身份', (
   assert.deepEqual(students.map((student) => student.studentId).sort(), ['S001', 'S002']);
   assert.equal(new Set(students.map((student) => student.identityKey)).size, 2);
   assert.ok(students.every((student) => student.ambiguous === false));
-  assert.equal(mentor.cells.find((cell) => cell.managerName === '学管甲')?.students[0].status, 'prepaid');
-  assert.equal(mentor.cells.find((cell) => cell.managerName === '学管乙')?.students[0].status, 'renewed');
+  assert.equal(mentor.cells.find((cell) => cell.managerName === '学管乙')?.students[0].status, 'prepaid');
+  assert.equal(mentor.cells.find((cell) => cell.managerName === '学管甲')?.students[0].status, 'renewed');
 
   const teacherGrade = getTeacherGradeMatrix(modernReportId);
   assert.equal(teacherGrade.totalStudents, 2);
@@ -321,8 +321,8 @@ test('同名学生按不同 ID 保留学管、年级、状态和独立身份', (
   assert.equal(overview.total, 2);
   assert.equal(overview.prepaidCount, 1);
   assert.equal(overview.renewedCount, 1);
-  assert.equal(overview.byManager.find((row) => row.managerName === '学管甲')?.prepaidCount, 1);
-  assert.equal(overview.byManager.find((row) => row.managerName === '学管乙')?.renewedCount, 1);
+  assert.equal(overview.byManager.find((row) => row.managerName === '学管乙')?.prepaidCount, 1);
+  assert.equal(overview.byManager.find((row) => row.managerName === '学管甲')?.renewedCount, 1);
 });
 
 test('矩阵保留业绩表与续生率的完整学管轴，稀疏单元格仍只统计网格学生', () => {
@@ -342,14 +342,14 @@ test('矩阵保留业绩表与续生率的完整学管轴，稀疏单元格仍�
     reportId,
     studentId: 'MATRIX-S001',
     studentName: '矩阵学生',
-    managerName: '学管乙',
+    managerName: '学管甲',
     grade: '初二',
     sourceRow: 100,
   });
   const insertManager = renewalDb.prepare(
     'INSERT INTO manager_perf (report_id, manager_name, source_row) VALUES (?, ?, ?)',
   );
-  const performanceManagers = ['学管甲', '学管乙', '学管丙', '学管丁', '学管戊', '学管己'];
+  const performanceManagers = ['学管乙', '学管甲', '学管丙', '学管丁', '学管戊', '学管己'];
   performanceManagers.forEach((name, index) => insertManager.run(reportId, name, index + 1));
   // 只在续生率明细出现、没有 mentor 网格学生的学管也必须保留列。
   addFunnelStudent({
@@ -366,7 +366,7 @@ test('矩阵保留业绩表与续生率的完整学管轴，稀疏单元格仍�
   assert.equal(matrix.totalStudents, 1);
   assert.equal(matrix.totalPrepaid, 1);
   assert.equal(matrix.cells.length, 1);
-  assert.equal(matrix.cells[0].managerName, '学管乙');
+  assert.equal(matrix.cells[0].managerName, '学管甲');
   assert.equal(matrix.cells[0].studentCount, 1);
 });
 
@@ -380,9 +380,9 @@ test('legacy 空 ID 按 source_row 关联教师，同名歧义保留独立行并
 
   const mentor = getMentorMatrix(legacyReportId);
   assert.equal(mentor.totalStudents, 3);
-  assert.equal(mentor.cells.find((cell) => cell.managerName === '旧学管甲')?.studentCount, 1);
+  assert.equal(mentor.cells.find((cell) => cell.managerName === '旧学管乙')?.studentCount, 1);
   assert.equal(
-    mentor.cells.some((cell) => cell.managerName === '旧学管乙' || cell.managerName === '旧学管丙'),
+    mentor.cells.some((cell) => cell.managerName === '旧学管甲' || cell.managerName === '旧学管丙'),
     false,
   );
   const unassigned = mentor.cells.find((cell) => cell.managerName === '未分配学管');
@@ -485,8 +485,8 @@ test('编号未命中时按唯一姓名补配学管，明确编号冲突仍隔�
       )
       .run(reportId, studentId, studentName, managerName, sourceRow);
   };
-  funnel(null, '编号缺失', '学管甲', 1);
-  funnel('B-OTHER', '编号冲突', '学管乙', 2);
+  funnel(null, '编号缺失', '学管乙', 1);
+  funnel('B-OTHER', '编号冲突', '学管甲', 2);
   funnel('C-ID', '姓名唯一', '学管丙', 3);
   funnel('D-ID-1', '同名多人', '学管丁', 4);
   funnel('D-ID-2', '同名多人', '学管丁', 5);
@@ -497,7 +497,7 @@ test('编号未命中时按唯一姓名补配学管，明确编号冲突仍隔�
   const cells = matrix.cells.flatMap((cell) =>
     cell.students.map((student) => ({ manager: cell.managerName, ...student })),
   );
-  assert.equal(cells.find((row) => row.name === '编号缺失')?.manager, '学管甲');
+  assert.equal(cells.find((row) => row.name === '编号缺失')?.manager, '学管乙');
   assert.equal(cells.find((row) => row.name === '编号缺失')?.studentId, 'A-LOCAL');
   assert.equal(cells.find((row) => row.name === '编号冲突')?.manager, '未分配学管');
   assert.equal(cells.find((row) => row.name === '编号冲突')?.ambiguous, true);
@@ -514,7 +514,7 @@ test('编号未命中时按唯一姓名补配学管，明确编号冲突仍隔�
     [
       ['学管丙', 1],
       ['学管戊', 1],
-      ['学管甲', 1],
+      ['学管乙', 1],
       ['未分配学管', 2],
     ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   );

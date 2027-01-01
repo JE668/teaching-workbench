@@ -26,17 +26,17 @@ function makeGrid(rows: Record<string, string>): string[][] {
 describe('parseWinterSchedule', () => {
   test('明确科目行使用该科目', () => {
     const grid = makeGrid({
-      '6:10': '数学 罗锋',
+      '6:10': '数学 张老师',
       '6:11': '高三数学',
       '6:0': '张三',
-      '7:10': '数学 罗锋',
+      '7:10': '数学 张老师',
       '7:11': '190-190',
       '7:0': '李四',
     });
     const rows = parseWinterSchedule(grid);
     assert.equal(rows.length, 2);
     assert.deepEqual(rows.map((r) => r.subject).sort(), ['数学', '数学']);
-    assert.equal(rows[0].teacher, '数学 罗锋');
+    assert.equal(rows[0].teacher, '数学 张老师');
   });
 
   test('科目组行（数学组）使用科目组', () => {
@@ -55,10 +55,10 @@ describe('parseWinterSchedule', () => {
 
   test('理综班型行回退老师主科（物理）', () => {
     const grid = makeGrid({
-      '6:10': '物理 许迪麟',
+      '6:10': '物理 钱老师',
       '6:11': '高二物理',
       '6:0': '学生A',
-      '7:10': '物理 许迪麟',
+      '7:10': '物理 钱老师',
       '7:11': 'X129208',
       '7:0': '学生B',
     });
@@ -69,7 +69,7 @@ describe('parseWinterSchedule', () => {
 
   test('一对二组名按 + 拆成多个学生', () => {
     const grid = makeGrid({
-      '6:10': '数学 周嘉丽',
+      '6:10': '数学 孙老师',
       '6:11': '高三数学',
       '6:0': '一对二 甲+乙',
     });
@@ -79,7 +79,7 @@ describe('parseWinterSchedule', () => {
 
   test('班级占位名被过滤', () => {
     const grid = makeGrid({
-      '6:10': '数学 周嘉丽',
+      '6:10': '数学 孙老师',
       '6:11': '高三数学',
       '6:0': '三-数学-基础',
       '6:2': '学生A',
@@ -93,10 +93,10 @@ describe('parseWinterSchedule', () => {
 
   test('同老师同科目同学生去重', () => {
     const grid = makeGrid({
-      '6:10': '物理 许迪麟',
+      '6:10': '物理 钱老师',
       '6:11': '高二物理',
       '6:0': '学生A',
-      '7:10': '物理 许迪麟',
+      '7:10': '物理 钱老师',
       '7:11': '高二物理',
       '7:0': '学生A',
     });
@@ -106,13 +106,13 @@ describe('parseWinterSchedule', () => {
 
   test('老师主科取众数（跨块合并）', () => {
     const grid = makeGrid({
-      '6:10': '物理 麦锦聪',
+      '6:10': '物理 周老师',
       '6:11': '高二物理',
       '6:0': '学生A',
-      '7:10': '物理 麦锦聪',
+      '7:10': '物理 周老师',
       '7:11': '高一化学',
       '7:0': '学生B',
-      '8:10': '物理 麦锦聪',
+      '8:10': '物理 周老师',
       '8:11': 'X144357',
       '8:0': '学生C',
     });

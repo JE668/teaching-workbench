@@ -39,12 +39,12 @@ describe('续费分配解析', () => {
       [
         '梁恩旖',
         '高一',
-        '何欣渝',
+        '学管丙',
         null,
         '江浩龙',
         null,
-        '麦锦聪',
-        '胡冠华',
+        '周老师',
+        '杨老师',
         null,
         null,
         null,
@@ -59,14 +59,14 @@ describe('续费分配解析', () => {
     const rows = parsePlanAllocation(wb);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].subject, '数学/物理/化学');
-    assert.equal(rows[0].teacher, '江浩龙/麦锦聪/胡冠华');
+    assert.equal(rows[0].teacher, '江浩龙/周老师/杨老师');
     assert.equal(rows[0].keciCount, 3);
     assert.equal(rows[0].keshi, 300);
   });
 
   it('读取科均课时与科均产能原值，不做二次推导', async () => {
     const wb = await makePlanWorkbook([
-      ['徐悦', '高一', '何欣渝', null, '张晋铭', '陈嘉敏', null, null, null, null, null, null, 2, 64, 32, 18840, 9420],
+      ['徐悦', '高一', '学管丙', null, '张晋铭', '陈嘉敏', null, null, null, null, null, null, 2, 64, 32, 18840, 9420],
     ]);
     const [row] = parsePlanAllocation(wb);
     assert.equal(row.keshiPerKeci, 32);
@@ -76,7 +76,7 @@ describe('续费分配解析', () => {
 
   it('同一老师带多科只保留一次老师名，科目全留', async () => {
     const wb = await makePlanWorkbook([
-      ['徐悦', '高一', '何欣渝', null, '张晋铭', '张晋铭', null, null, null, null, null, null, 2, 64, 32, 1000, 500],
+      ['徐悦', '高一', '学管丙', null, '张晋铭', '张晋铭', null, null, null, null, null, null, 2, 64, 32, 1000, 500],
     ]);
     const [row] = parsePlanAllocation(wb);
     assert.equal(row.subject, '数学/英语');
@@ -126,14 +126,14 @@ describe('续科率导出解析', () => {
       '2026-12',
       '广东',
       '中山',
-      '小榄龙山',
+      '示例学习中心',
       '个性化',
       '张晋铭',
       'T1',
       '徐悦',
       'S001',
       '高一',
-      '何欣渝',
+      '学管丙',
       'X139801',
       '数学',
       '初中数学',
@@ -147,21 +147,21 @@ describe('续科率导出解析', () => {
       '否',
       '未知',
       0,
-      '小榄龙山',
-      '小榄龙山',
+      '示例学习中心',
+      '示例学习中心',
     ]);
     ws.addRow([
       '2026-12',
       '广东',
       '中山',
-      '小榄龙山',
+      '示例学习中心',
       '个性化',
       '陈嘉敏',
       'T2',
       '徐悦',
       'S001',
       '高一',
-      '何欣渝',
+      '学管丙',
       'X139801',
       '英语',
       '初中英语',
@@ -175,8 +175,8 @@ describe('续科率导出解析', () => {
       '否',
       '未知',
       0,
-      '小榄龙山',
-      '小榄龙山',
+      '示例学习中心',
+      '示例学习中心',
     ]);
     return wb;
   }

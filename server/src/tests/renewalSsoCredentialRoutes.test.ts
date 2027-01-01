@@ -63,7 +63,7 @@ beforeEach(() => {
     if (target.endsWith('/oauth2/bi') || target.endsWith('/oauth2/boss')) {
       return new Response('', {
         status: 302,
-        headers: { location: 'https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi' },
+        headers: { location: 'https://login.example.test/index/user/info/authenticate?next=%2Foauth2%2Fbi' },
       });
     }
     return new Response(JSON.stringify({}), { status: 200 });
@@ -189,27 +189,27 @@ test('双二次验证 /sso/dual/*：一次登录起两条 lane，两边各过各
     if (url.includes('/v2/user/info')) return jsonRes({ data: { name: '张三' } });
     if (url.endsWith('/v2/oauth2/2step/wxMsOAuth')) {
       teachVerified = true;
-      return jsonRes({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/teaching' });
+      return jsonRes({ success: true, redirect_uri: 'https://login.example.test/oauth2/teaching' });
     }
     if (url.endsWith('/v2/oauth2/2step/wxMs')) return jsonRes({ success: true, msg: '验证码已发到企业微信' });
     if (url.endsWith('/v2/oauth2/2step/sms')) return jsonRes({ success: true, msg: '验证码已发送' });
     if (url.endsWith('/v2/oauth2/2step')) {
       biVerified = true;
-      return jsonRes({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' });
+      return jsonRes({ success: true, redirect_uri: 'https://login.example.test/oauth2/bi' });
     }
     if (url.endsWith('/oauth2/bi')) {
       return biVerified
-        ? redirectRes('https://bi.xiaojiaoyu100.com/?code=BI1')
-        : redirectRes('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+        ? redirectRes('https://bi.example.test/?code=BI1')
+        : redirectRes('https://login.example.test/index/user/info/authenticate?next=%2Foauth2%2Fbi');
     }
     if (url.includes('/api/v2.0/login')) return jsonRes({}, ['token=t1; Path=/']);
-    if (url.endsWith('/oauth2/boss')) return redirectRes('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
+    if (url.endsWith('/oauth2/boss')) return redirectRes('https://boss.example.test/oauth2Callback?code=BO1');
     if (url.includes('/oauth2Callback')) return jsonRes({}, ['SPRING-SESSION-ID=s1; Path=/']);
     if (url.includes('loginCallBackNew.do')) return jsonRes({}, ['SPRING-SESSION-ID=s1; Path=/']);
     if (url.endsWith('/oauth2/teaching')) {
       return teachVerified
-        ? redirectRes('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1')
-        : redirectRes('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
+        ? redirectRes('https://teaching.example.test/tea_api/v1/oauth2/callback?code=TE1')
+        : redirectRes('https://login.example.test/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
     }
     if (url.includes('/tea_api/v1/oauth2/callback')) return jsonRes({ data: { 'access-token': TEACHING_TOKEN } });
     return jsonRes({});

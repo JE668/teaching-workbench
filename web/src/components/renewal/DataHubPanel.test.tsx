@@ -161,7 +161,7 @@ describe('DataHubPanel', () => {
     expect(screen.getByText('续科率科次明细')).toBeInTheDocument();
     expect(screen.getByText('个人业绩明细')).toBeInTheDocument();
     expect(screen.getByText(/共 1,234 行/)).toBeInTheDocument();
-    expect(screen.getByText('晓教育账号登录（BI / BOSS / 教学平台）')).toBeInTheDocument();
+    expect(screen.getByText('数据平台账号登录（BI / BOSS / 教学平台）')).toBeInTheDocument();
     expect(screen.getAllByText('BI-BOSS-登录入口')).toHaveLength(1);
   });
 
@@ -309,13 +309,13 @@ describe('DataHubPanel', () => {
     ).toBeTruthy();
   });
 
-  it('教学平台没登录时点登录入口，打开的是同一套晓教育账号登录面板', async () => {
+  it('教学平台没登录时点登录入口，打开的是同一套数据平台账号登录面板', async () => {
     const user = userEvent.setup();
     renderWithProviders(<DataHubPanel />);
     await screen.findByText('教学平台 3S');
     await user.click(screen.getByRole('button', { name: '登录教学平台' }));
     expect(await screen.findByText('统一授权面板已打开')).toBeInTheDocument();
-    expect(screen.queryByText('连接晓教育平台')).not.toBeInTheDocument();
+    expect(screen.queryByText('连接数据平台')).not.toBeInTheDocument();
   });
 
   it('看板就绪用最新逐节考勤快照显示教学课次行数和快照日期', async () => {

@@ -6,7 +6,7 @@ import { parseManagerPerf } from '../renewal/parser.js';
 test('续费解析保留公式缓存数值 0，并区分无缓存与非零结果', async () => {
   const source = new ExcelJS.Workbook();
   const worksheet = source.addWorksheet('学管业绩统计表');
-  worksheet.getCell('A5').value = '学管甲';
+  worksheet.getCell('A5').value = '学管乙';
   worksheet.getCell('B5').value = { formula: '1-1', result: 1 };
   // ExcelJS 4.4.0 的 FormulaValue setter/getter 会丢弃 0；直接设置底层模型，
   // 模拟 Excel 文件中真实存在的 <f>1-1</f><v>0</v> 缓存。

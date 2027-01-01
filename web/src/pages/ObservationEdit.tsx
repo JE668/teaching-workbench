@@ -477,7 +477,7 @@ export default function ObservationEdit() {
     try {
       // 手工改过的话先落库，导出的 Word 才是改后的版本
       await persistReport();
-      // 文件名由后端给（星火个性化教学听评课表 10.17 周江凌.docx），前端别自己拼
+      // 文件名由后端给（星火个性化教学听评课表 10.17 李老师.docx），前端别自己拼
       const { blob, filename } = await api.downloadFile('/observations/' + targetId + '/docx');
       const display = teacherNameOf(form, teachers);
       saveBlob(blob, /\.docx$/i.test(filename) ? filename : buildReportFilename(display, form.observedAt, 'docx'));

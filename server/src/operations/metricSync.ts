@@ -13,6 +13,7 @@ import {
 } from './metricCatalog.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { previousSettledWeek, settledWeekOf } from './weeklyRisk.js';
+import { DEFAULT_ORG_ID as PLATFORM_ORG_ID } from '../config/platform.js';
 
 /**
  * 3S 指标同步：把 BI 报表按月抓成「指标事实」。
@@ -112,7 +113,7 @@ export async function resolveSelect(
   today: string,
   periodId?: string,
 ): Promise<{ select: Record<string, unknown>; rows: Array<Record<string, unknown>>; attempts: string[] }> {
-  const select: Record<string, unknown> = { org_id: [reader.orgId || 'ORG0000000706'] };
+  const select: Record<string, unknown> = { org_id: [reader.orgId || PLATFORM_ORG_ID] };
   if (def.periodTable) {
     if (!periodId) throw new BiQueryError(def.code + '：缺少 BI 默认统计期（' + def.periodTable + '）');
     select[def.monthKeys[0] ?? 'dt'] = [periodId];

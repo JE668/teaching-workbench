@@ -22,7 +22,7 @@ function planReport(name = '排课测试.xlsx'): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
+    VALUES (?, NULL, 1, '2026-12', '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
   `,
     )
     .run(name, PLAN_USER);
@@ -51,7 +51,7 @@ function addPlan(
       (report_id, week_start, week_end, student_id, student_name, grade, manager, teacher,
        subject, product_type, student_status, charge_status, period_name, course_num, plan_hours,
        fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, ?, '许迪麟', ?, ?, ?, '已收费', '晚间', ?, ?, '2026-12-07T10:00:00.000Z', 2)
+    VALUES (?, ?, ?, ?, ?, ?, ?, '钱老师', ?, ?, ?, '已收费', '晚间', ?, ?, '2026-12-07T10:00:00.000Z', 2)
   `,
     )
     .run(
@@ -61,7 +61,7 @@ function addPlan(
       opts.studentId,
       opts.student,
       opts.grade ?? '初二',
-      opts.manager ?? '郑淼林',
+      opts.manager ?? '学管乙',
       opts.subject ?? '数学',
       opts.product ?? '1对1',
       opts.status ?? '在读',
@@ -84,7 +84,7 @@ function addBalance(
     INSERT INTO renewal_plan_balance
       (report_id, snapshot_dt, student_id, student_name, grade, manager, manager_no, subject,
        subject_status, course_product, remaining_hours, change_date, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, '初二', '郑淼林', 'X49763', ?, ?, '一对一', ?, '20261201',
+    VALUES (?, ?, ?, ?, '初二', '学管乙', 'X49763', ?, ?, '一对一', ?, '20261201',
             '2026-12-08T10:00:00.000Z', 2)
   `,
     )
@@ -107,7 +107,7 @@ function addRegister(
       (report_id, snapshot_dt, student_id, student_name, grade, manager, manager_no, school,
        student_status, ooo_status, otm_status, rest_quantity, ooo_rest, otm_rest, ott_rest,
        fetched_at, source_row)
-    VALUES (?, ?, ?, ?, '初二', '郑淼林', 'X49763', ?, '在读', '在读', '未报', ?, ?, 0, 0,
+    VALUES (?, ?, ?, ?, '初二', '学管乙', 'X49763', ?, '在读', '在读', '未报', ?, ?, 0, 0,
             '2026-12-08T10:00:00.000Z', 2)
   `,
     )
@@ -131,7 +131,7 @@ function addConsume(
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
        subject, teacher, teacher_no, product_character, product_type, consume_hours,
        real_amount, total_amount, promotion_amount, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, '初二', '郑淼林', 'X49763', ?, '许迪麟', 'T1', '常规课程', ?,
+    VALUES (?, ?, ?, ?, ?, '初二', '学管乙', 'X49763', ?, '钱老师', 'T1', '常规课程', ?,
             ?, ?, ?, 0, '2026-12-08T10:00:00.000Z', 2)
   `,
     )
@@ -156,7 +156,7 @@ function addStock(reportId: number, studentId: string, student: string, hours: n
       `
     INSERT INTO renewal_subject_detail
       (report_id, student_id, student_name, manager, subject, remaining_hours, last_month_subject_status, source_row)
-    VALUES (?, ?, ?, '郑淼林', '数学', ?, ?, 2)
+    VALUES (?, ?, ?, '学管乙', '数学', ?, ?, 2)
   `,
     )
     .run(reportId, studentId, student, hours, status);
@@ -273,8 +273,8 @@ test('同一学生多科目多科次先合并再判断，产品按 1对1/1对多
   // BI 排课报表的 product_type_name 恒为「汇总」，拆不出产品，改按学管师分组
   const managers = new Map(board.summary.byManager.map((item) => [item.key, item]));
   assert.equal(managers.size, 1, '三人同一学管，合成一行');
-  assert.equal(managers.get('郑淼林')!.students, 2);
-  assert.equal(managers.get('郑淼林')!.hours, 5.5);
+  assert.equal(managers.get('学管乙')!.students, 2);
+  assert.equal(managers.get('学管乙')!.hours, 5.5);
 
   const subjects = new Map(board.summary.bySubject.map((item) => [item.subject, item]));
   assert.equal(subjects.get('数学')!.students, 1);
@@ -405,8 +405,8 @@ test('本月辅导按老师/学管/科目拆：人数去重、科次按行数，
   assert.equal(subjects.get('数学')!.amount, 1300);
   assert.equal(subjects.size, 2, '两个科目两行');
 
-  assert.equal(consume.byTeacher[0].label, '许迪麟');
-  assert.equal(consume.byManager[0].label, '郑淼林');
+  assert.equal(consume.byTeacher[0].label, '钱老师');
+  assert.equal(consume.byManager[0].label, '学管乙');
   assert.equal(consume.byTeacher[0].courseNum, 4, '四行辅导都是同一个老师');
   assert.equal(
     consume.bySubject.reduce((sum, item) => sum + item.courseNum, 0),
@@ -498,12 +498,12 @@ test('本月辅导明细按组下钻，行是学生×科目×老师，学校从�
   assert.equal(all.rows[0].hours, 4, '按课时降序，最大的一节在前');
   const first = all.rows.find((row) => row.studentId === 'A' && row.subject === '数学')!;
   assert.equal(first.school, '中山市三鑫学校');
-  assert.equal(first.teacher, '许迪麟');
+  assert.equal(first.teacher, '钱老师');
   assert.equal(getConsumeRows(reportId).rows.find((row) => row.studentId === 'B')!.school, null);
 
   const math = getConsumeRows(reportId, { group: 'subject', key: '数学' });
   assert.equal(math.rows.length, 2, '数学两行');
-  assert.equal(getConsumeRows(reportId, { group: 'teacher', key: '许迪麟' }).rows.length, 3);
+  assert.equal(getConsumeRows(reportId, { group: 'teacher', key: '钱老师' }).rows.length, 3);
   assert.equal(getConsumeRows(reportId, { group: 'teacher', key: '不存在' }).rows.length, 0);
 });
 

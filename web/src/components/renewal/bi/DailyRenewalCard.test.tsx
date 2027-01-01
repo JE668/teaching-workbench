@@ -50,7 +50,7 @@ function lastRoster(): { filename: string; headers: string[]; rows: RosterRow[] 
 function student(partial: Partial<RateStudentRow> & { studentName: string }): RateStudentRow {
   return {
     studentId: partial.studentName,
-    managerName: '郑淼林',
+    managerName: '学管乙',
     grade: '初二',
     courseProduct: '1对1',
     enrollDays: 30,
@@ -67,8 +67,8 @@ const STUDENTS: RateStudentRow[] = [
   student({ studentName: '甲', renewed: true, renewTime: '2026-12-01 09:00:00', sourceRow: 1 }),
   student({ studentName: '乙', renewed: true, renewTime: '2026-12-03 18:00:00', sourceRow: 2 }),
   student({ studentName: '丙', sourceRow: 3 }),
-  student({ studentName: '丁', managerName: '林碧桃', renewed: true, renewTime: '2026-12-01 10:00:00', sourceRow: 4 }),
-  student({ studentName: '戊', managerName: '林碧桃', sourceRow: 5 }),
+  student({ studentName: '丁', managerName: '沈老师', renewed: true, renewTime: '2026-12-01 10:00:00', sourceRow: 4 }),
+  student({ studentName: '戊', managerName: '沈老师', sourceRow: 5 }),
   student({ studentName: '己', renewed: true, renewTime: null, sourceRow: 6 }),
   student({ studentName: '庚', renewed: true, renewTime: '2026-11-30 23:00:00', sourceRow: 7 }),
 ];
@@ -89,23 +89,23 @@ describe('DailyRenewalCard', () => {
     expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
     expect(screen.getByText('当月逐日续生 · 学管 × 日')).toBeTruthy();
     expect(screen.getByText('5 / 7')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '郑淼林 2026-12-01 续费 1 人' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '学管乙 2026-12-01 续费 1 人' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '全员 2026-12-01 续费 2 人' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '郑淼林 2026-12-01 续费 1 人' }));
+    await user.click(screen.getByRole('button', { name: '学管乙 2026-12-01 续费 1 人' }));
     expect(onDrill).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: 'students',
-        title: '郑淼林 · 2026-12-01 续费学生',
+        title: '学管乙 · 2026-12-01 续费学生',
         rows: [expect.objectContaining({ studentName: '甲' })],
       }),
     );
     const cellSubtitle = onDrill.mock.calls[0][0].subtitle as string;
     expect(cellSubtitle).toContain('当日续费 1 人');
     expect(cellSubtitle).toContain('截至当日累计 1/5');
-    await user.click(screen.getByRole('button', { name: '查看 郑淼林 当月已续学生' }));
+    await user.click(screen.getByRole('button', { name: '查看 学管乙 当月已续学生' }));
     expect(onDrill).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        title: '郑淼林 · 当月已续学生',
+        title: '学管乙 · 当月已续学生',
         rows: expect.arrayContaining([expect.objectContaining({ studentName: '庚' })]),
       }),
     );
@@ -152,18 +152,18 @@ describe('DailyRenewalCard', () => {
         students={STUDENTS}
         month="2026-12"
         today={TODAY}
-        managerFilter="郑淼林"
+        managerFilter="学管乙"
         onClearManagerFilter={onClear}
         onDrill={onDrill}
       />,
     );
     const table = screen.getByTestId('daily-renewal-matrix');
-    // 表头 + 郑淼林一行 + 合计行
+    // 表头 + 学管乙一行 + 合计行
     expect(within(table).getAllByRole('row')).toHaveLength(3);
-    expect(within(table).queryByText('林碧桃')).toBeNull();
+    expect(within(table).queryByText('沈老师')).toBeNull();
     expect(screen.getByTestId('daily-renewal-scope').textContent).toContain('当前名册基数 5 人');
     expect(screen.getByText('4 / 5')).toBeTruthy();
-    // 11-30 的庚是郑淼林的，仍进整月；合计行不叫「全员」，也不会和学管行的按钮同名
+    // 11-30 的庚是学管乙的，仍进整月；合计行不叫「全员」，也不会和学管行的按钮同名
     expect(screen.getByRole('button', { name: '合计 2026-12-01 续费 1 人' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '合计 2026-12-03 续费 1 人' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '合计 2026-12-01 续费 1 人' }));
@@ -173,7 +173,7 @@ describe('DailyRenewalCard', () => {
         rows: [expect.objectContaining({ studentName: '甲' })],
       }),
     );
-    await user.click(screen.getByRole('button', { name: '郑淼林 整月已续 4 人' }));
+    await user.click(screen.getByRole('button', { name: '学管乙 整月已续 4 人' }));
     expect(onDrill.mock.calls[onDrill.mock.calls.length - 1][0].rows).toHaveLength(4);
     await user.click(screen.getByRole('button', { name: '看全部学管' }));
     expect(onClear).toHaveBeenCalledTimes(1);
@@ -222,7 +222,7 @@ describe('DailyRenewalCard', () => {
     expect(rows).toHaveLength(10);
     expect(rows.some((row) => row.manager === '合计' || row.manager === '全员')).toBe(false);
     expect(rows[0]).toEqual({
-      manager: '郑淼林',
+      manager: '学管乙',
       date: '2026-12-01',
       weekday: '周二',
       base: 5,
@@ -237,19 +237,19 @@ describe('DailyRenewalCard', () => {
     expect(columns[6].value(rows[0])).toBe(20);
     expect(columns[8].value(rows[0])).toBe(80);
     // 整月已续含没日期的己与跨月的庚（4 人），但 12-05 的日累计只有 2 人
-    const zhengLast = rows.filter((row) => row.manager === '郑淼林')[4];
+    const zhengLast = rows.filter((row) => row.manager === '学管乙')[4];
     expect(zhengLast).toMatchObject({ date: '2026-12-05', daily: 0, cumulative: 2, rate: 40, monthRenewed: 4 });
   });
 
   it('导出跟随筛选与隐藏日期：选了学管只导这位，开了隐藏只导有续费的那几天', async () => {
     const user = userEvent.setup();
-    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="学管乙" />);
     await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
     await user.click(screen.getByRole('button', { name: /导出当前口径 CSV/ }));
     const { filename, rows } = lastExport();
-    expect(filename).toBe('当月逐日续生-2026-12-郑淼林');
+    expect(filename).toBe('当月逐日续生-2026-12-学管乙');
     expect(rows.map((row) => row.date)).toEqual(['2026-12-01', '2026-12-03']);
-    expect(rows.every((row) => row.manager === '郑淼林')).toBe(true);
+    expect(rows.every((row) => row.manager === '学管乙')).toBe(true);
     // 12-03 累计仍是 2 人（含被隐藏的 12-01 的 1 人），不会从 0 重数；整月 4 人含没日期和跨月的
     expect(rows[1]).toMatchObject({ daily: 1, cumulative: 2, rate: 40, monthRenewed: 4, monthRate: 80 });
     // 关掉隐藏再导出，回到整月 5 天
@@ -266,11 +266,11 @@ describe('DailyRenewalCard', () => {
     const { filename, headers, rows } = lastRoster();
     expect(filename).toBe('当月已续名单-2026-12');
     expect(headers).toEqual(['学管', '学生姓名', '学生ID', '年级', '续费时间', '续费日期', '星期', '备注']);
-    // 已续 5 人（郑淼林 4 + 林碧桃 1）；没续费的丙、戊不在名单里
+    // 已续 5 人（学管乙 4 + 沈老师 1）；没续费的丙、戊不在名单里
     expect(rows).toHaveLength(5);
     expect(rows.map((row) => row.studentName)).not.toContain('丙');
     expect(rows[0]).toEqual({
-      manager: '郑淼林',
+      manager: '学管乙',
       studentName: '甲',
       studentId: '甲',
       grade: '初二',
@@ -293,7 +293,7 @@ describe('DailyRenewalCard', () => {
       note: '不在本月',
     });
     expect(rows[4]).toMatchObject({
-      manager: '林碧桃',
+      manager: '沈老师',
       studentName: '丁',
       date: '2026-12-01',
       weekday: '周二',
@@ -303,13 +303,13 @@ describe('DailyRenewalCard', () => {
 
   it('导出已续名单跟随学管筛选，不受隐藏无续费日期影响', async () => {
     const user = userEvent.setup();
-    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="学管乙" />);
     await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
     await user.click(screen.getByRole('button', { name: /导出已续名单 CSV/ }));
     const { filename, rows } = lastRoster();
-    expect(filename).toBe('当月已续名单-2026-12-郑淼林');
+    expect(filename).toBe('当月已续名单-2026-12-学管乙');
     expect(rows).toHaveLength(4);
-    expect(rows.every((row) => row.manager === '郑淼林')).toBe(true);
+    expect(rows.every((row) => row.manager === '学管乙')).toBe(true);
     // 矩阵隐藏了没人续费的日期，但名单仍是整月已续，没日期的己和跨月的庚都在、备注标明
     expect(rows).toEqual(
       expect.arrayContaining([
@@ -321,16 +321,16 @@ describe('DailyRenewalCard', () => {
 
   it('导出已续名单图片：按学管分块、整月口径不受隐藏日期影响，文件名带学管', async () => {
     const user = userEvent.setup();
-    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="学管乙" />);
     await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
     await user.click(screen.getByRole('button', { name: /导出已续名单图片/ }));
     expect(downloadPngMock).toHaveBeenCalledTimes(1);
     const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
-    expect(filename).toBe('当月已续名单-2026-12-郑淼林.png');
-    expect(sheet.title).toBe('当月已续名单 · 2026-12 · 郑淼林');
+    expect(filename).toBe('当月已续名单-2026-12-学管乙.png');
+    expect(sheet.title).toBe('当月已续名单 · 2026-12 · 学管乙');
     expect(sheet.subtitle).toContain('4 人 / 1 位学管');
-    expect(sheet.subtitle).toContain('只看学管：郑淼林');
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林']);
+    expect(sheet.subtitle).toContain('只看学管：学管乙');
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['学管乙']);
     const cells = sheet.sections[0].rows;
     // 整月已续：12-01 甲、12-03 乙在前；没日期的己、跨月的庚垫底并写明原因；未续费的丙不进名单
     expect(cells.slice(0, 2).map((cell) => cell[0])).toEqual(['甲', '乙']);
@@ -351,7 +351,7 @@ describe('DailyRenewalCard', () => {
     expect(filename).toBe('当月已续名单-2026-12.png');
     expect(sheet.subtitle).toContain('5 人 / 2 位学管');
     expect(sheet.subtitle).toContain('全员 · 整月已续');
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林', '林碧桃']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['学管乙', '沈老师']);
     expect(sheet.sections[0].subheading).toContain('4 人');
     expect(sheet.sections[0].subheading).toContain('有备注 2');
     expect(sheet.sections[1].rows.map((cell) => cell[0])).toEqual(['丁']);
@@ -369,13 +369,13 @@ describe('DailyRenewalCard', () => {
 
   it('按日期导出图片：跟随学管筛选、不受隐藏日期影响，按归属日升序成块，没日期的进「未归日」', async () => {
     const user = userEvent.setup();
-    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="学管乙" />);
     await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
     await user.click(screen.getByRole('button', { name: /按日期导出图片/ }));
     expect(downloadPngMock).toHaveBeenCalledTimes(1);
     const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
-    expect(filename).toBe('当月已续名单-按日期-2026-12-郑淼林.png');
-    expect(sheet.title).toBe('当月已续名单（按日期） · 2026-12 · 郑淼林');
+    expect(filename).toBe('当月已续名单-按日期-2026-12-学管乙.png');
+    expect(sheet.title).toBe('当月已续名单（按日期） · 2026-12 · 学管乙');
     expect(sheet.sections.map((section) => section.heading)).toEqual(['2026-12-01 周二', '2026-12-03 周四', '未归日']);
     expect(sheet.sections[0].rows.map((cell) => cell[0])).toEqual(['甲']);
     expect(sheet.sections[1].rows.map((cell) => cell[0])).toEqual(['乙']);
@@ -400,15 +400,15 @@ describe('DailyRenewalCard', () => {
 
   it('未续费催办图片：当前名册里续生为否的学生按学管分块，跟随学管筛选与文件名', async () => {
     const user = userEvent.setup();
-    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="学管乙" />);
     await user.click(screen.getByRole('button', { name: /未续费催办图片/ }));
     expect(downloadPngMock).toHaveBeenCalledTimes(1);
     const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
-    expect(filename).toBe('未续费催办清单-2026-12-郑淼林.png');
-    expect(sheet.title).toBe('未续费催办清单 · 2026-12 · 郑淼林');
+    expect(filename).toBe('未续费催办清单-2026-12-学管乙.png');
+    expect(sheet.title).toBe('未续费催办清单 · 2026-12 · 学管乙');
     expect(sheet.subtitle).toContain('1 人 / 1 位学管');
-    expect(sheet.subtitle).toContain('只看学管：郑淼林');
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林']);
+    expect(sheet.subtitle).toContain('只看学管：学管乙');
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['学管乙']);
     expect(sheet.sections[0].rows.map((cell) => cell[0])).toEqual(['丙']);
     expect(sheet.sections[0].headers).toEqual(['学生', '学生ID', '年级', '课消产品', '上1月课消', '在读天数']);
     expect(sheet.numericColumns).toEqual([4, 5]);
@@ -431,12 +431,12 @@ describe('DailyRenewalCard', () => {
   });
 
   it('累计趋势图跟随学管筛选：实线是截至当日累计续费人数，虚线是对应累计续生率', () => {
-    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="学管乙" />);
     const svg = screen.getByRole('img', { name: '累计续生趋势' });
     const titles = Array.from(svg.querySelectorAll('circle')).map(
       (circle) => circle.querySelector('title')?.textContent,
     );
-    // 郑淼林 5 天：12-01 续 1 人、12-03 续 1 人，累计 1,1,2,2,2，对应 20%/40%
+    // 学管乙 5 天：12-01 续 1 人、12-03 续 1 人，累计 1,1,2,2,2，对应 20%/40%
     expect(titles).toEqual([
       '累计续费人数 · 01 · 1 人',
       '累计续费人数 · 02 · 1 人',
@@ -458,7 +458,7 @@ describe('DailyRenewalCard', () => {
 
   it('累计趋势图随隐藏无续费日期变稀，但累计人数与比例不重算', async () => {
     const user = userEvent.setup();
-    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="学管乙" />);
     await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
     const svg = screen.getByRole('img', { name: '累计续生趋势' });
     const titles = Array.from(svg.querySelectorAll('circle')).map(

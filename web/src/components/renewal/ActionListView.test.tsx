@@ -58,7 +58,7 @@ function makeItem(overrides: Partial<ActionListItem> = {}): ActionListItem {
     studentKey: 'id:S1',
     studentName: '张三',
     studentId: 'S1',
-    owner: '郑淼林',
+    owner: '学管乙',
     grade: '初二',
     subject: '数学',
     remainingHours: 4,
@@ -91,7 +91,7 @@ const ITEMS: ActionListItem[] = [
     studentKey: 'id:S2',
     studentName: '李四',
     studentId: 'S2',
-    owner: '林碧桃',
+    owner: '沈老师',
     grade: '初三',
     subject: '英语',
     remainingHours: null,
@@ -158,7 +158,7 @@ function ledgerPayload(
       actionDate: todayKey(),
       studentId: 'S1',
       kind: 'hours',
-      owner: '郑淼林',
+      owner: '学管乙',
       assignee: null,
       channel: null,
       note: null,
@@ -226,7 +226,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(detailRows()[1]).toHaveTextContent('本周排完就归零');
     expect(detailRows()[1]).toHaveTextContent('立即约谈续费');
     expect(screen.queryByText(/定金待收/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('action-summary-table')).toHaveTextContent('郑淼林');
+    expect(screen.getByTestId('action-summary-table')).toHaveTextContent('学管乙');
   });
 
   it('请求失败显示错误且没有旧窗口或定金兜底；重试后恢复名单', async () => {
@@ -251,11 +251,11 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     const actionTable = within(screen.getByTestId('action-table'));
     expect(actionTable.getByText('还涉及：未排课')).toBeInTheDocument();
     expect(actionTable.getByText('还涉及：本周即将结课')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
+    await user.click(screen.getByRole('button', { name: '只看学管乙' }));
     expect(screen.getByText('筛出 2 / 共 4 条')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
     expect(screen.getByText('共 4 条 · 3 名学生')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
+    await user.click(screen.getByRole('button', { name: '只看学管乙' }));
     expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
   });
 
@@ -271,7 +271,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     const text = writeText.mock.calls[0][0] as string;
     expect(text.split('\n')[0]).toContain('今日行动名单');
     expect(text).toContain('共 2 条 / 1 名学生');
-    expect(text).toContain('【郑淼林】2 条');
+    expect(text).toContain('【学管乙】2 条');
     expect(text).toContain('张三（初二） · 本周即将结课');
     expect(text).toContain('风险：本周排完就归零 → 建议：立即约谈续费');
     expect(text).not.toContain('李四');
@@ -358,7 +358,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
         studentId: 'S1',
         studentName: '张三',
         kind: 'hours',
-        owner: '郑淼林',
+        owner: '学管乙',
         channel: null,
         note: null,
         updatedBy: 42,
@@ -437,7 +437,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
         studentKey: 'id:S4',
         studentId: 'S4',
         studentName: '甲同学',
-        owner: '林碧桃',
+        owner: '沈老师',
         subject: '数学',
         remainingHours: 12,
         planHours: null,
@@ -453,7 +453,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
         studentKey: 'id:S5',
         studentId: 'S5',
         studentName: '乙同学',
-        owner: '郑淼林',
+        owner: '学管乙',
         subject: '英语',
         remainingHours: 3,
         planHours: null,
@@ -489,7 +489,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(screen.getByRole('button', { name: '科次流失 2' })).toBeInTheDocument();
     const summary = screen.getByTestId('action-summary-table');
     expect(within(summary).getByRole('columnheader', { name: '科次流失' })).toBeInTheDocument();
-    expect(within(summary).getByRole('button', { name: '只看林碧桃' }).closest('tr')).toHaveTextContent('1');
+    expect(within(summary).getByRole('button', { name: '只看沈老师' }).closest('tr')).toHaveTextContent('1');
     expect(within(screen.getByTestId('action-table')).getAllByText('科次流失')).toHaveLength(2);
     expect(
       within(screen.getByTestId('action-table')).getByText('连续两个完整周已扣费 0h，且本周、下周均无有效排课'),
@@ -520,12 +520,12 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
       quotaPerOwner: 5,
       items: ITEMS,
       deferred: 2,
-      byOwner: [{ owner: '郑淼林', total: 3, picked: 3, pending: 0 }],
+      byOwner: [{ owner: '学管乙', total: 3, picked: 3, pending: 0 }],
     };
     fetchActionListMock.mockResolvedValue({ ...serverList(), focus });
     renderView(7);
     await screen.findByTestId('focus-strip');
-    await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
+    await user.click(screen.getByRole('button', { name: '只看学管乙' }));
     await user.click(screen.getByRole('button', { name: '导出行动图片' }));
     const [sheet, filename] = downloadPendingSheetPngMock.mock.calls[
       downloadPendingSheetPngMock.mock.calls.length - 1
@@ -541,15 +541,15 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(filename).toBe('今日行动-' + todayKey() + '-筛选后.png');
     expect(sheet.title).toBe('今日行动 · ' + todayKey());
     expect(sheet.subtitle).toContain('今日聚焦：每位学管 5 条，其余 2 条留在本周池');
-    expect(sheet.subtitle).toContain('学管 郑淼林');
+    expect(sheet.subtitle).toContain('学管 学管乙');
     // 聚焦模式下第一块是总表（一页看完谁没排满），第二块才是这位学管的明细
     expect(sheet.sections.map((section) => section.heading)).toEqual([
       '今日聚焦总表 · 谁还没排满、几天能排完',
-      '郑淼林',
+      '学管乙',
     ]);
     // 池子排空的人今日配额就写实际条数，「排完还需」写「—」（不是 0 天，也不是 60%）
     expect(sheet.sections[0].rows).toEqual([
-      ['郑淼林', '3', '3', '3', '—', '0'],
+      ['学管乙', '3', '3', '3', '—', '0'],
       ['合计', '3', '3', '3', '—', '0'],
     ]);
     expect(sheet.sections[1].rows[0][1]).toBe('张三');
@@ -563,8 +563,8 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
       items: [ITEMS[0]],
       deferred: 3,
       byOwner: [
-        { owner: '郑淼林', total: 3, picked: 1, pending: 2 },
-        { owner: '林碧桃', total: 1, picked: 0, pending: 1 },
+        { owner: '学管乙', total: 3, picked: 1, pending: 2 },
+        { owner: '沈老师', total: 1, picked: 0, pending: 1 },
       ],
     };
     fetchActionListMock.mockResolvedValue({ ...serverList(), focus });
@@ -575,12 +575,12 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(screen.getByText('共 1 条 · 1 名学生')).toBeInTheDocument();
 
     // 点学管配额：只看这位学管今天排到的那一条
-    await user.click(within(strip).getByRole('button', { name: /郑淼林 1\/3/ }));
+    await user.click(within(strip).getByRole('button', { name: /学管乙 1\/3/ }));
     expect(screen.getByText('筛出 1 / 共 1 条')).toBeInTheDocument();
 
     // 切全量：回到 4 条完整名单，配额条仍在
     await user.click(within(strip).getByRole('button', { name: '看全部 4 条' }));
-    // 学管筛选仍生效：郑淼林在全量里是 3 条
+    // 学管筛选仍生效：学管乙在全量里是 3 条
     expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
     expect(within(strip).getByText('全部 4 条 · 已按紧急度排好')).toBeInTheDocument();
 

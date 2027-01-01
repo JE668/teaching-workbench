@@ -157,9 +157,7 @@ describe('ConsumptionView 升级项', () => {
   });
 
   it('不再摆「跨批次课时对照」：一个批次可能跨好几个月，整批合计和单月不可比', () => {
-    renderWithProviders(
-      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} />,
-    );
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '示例学习中心', statMonth: '2026-12' }} />);
     expect(screen.queryByText('跨批次课时对照')).toBeNull();
     // 月度柱图仍然按月把已结算/未结算摊开
     expect(screen.getByText('月度课时消耗')).toBeInTheDocument();
@@ -185,7 +183,7 @@ const LIVE: OpsLive = {
 describe('ConsumptionView BI 经营实时快照', () => {
   it('默认展示批次月目标达成，并把去年的实际/目标作同比基期', () => {
     renderWithProviders(
-      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+      <ConsumptionView data={DATA} meta={{ centerName: '示例学习中心', statMonth: '2026-12' }} live={LIVE} />,
     );
     expect(screen.getByText('月度消费目标达成')).toBeInTheDocument();
     expect(screen.getByText(/目标口径：1对1.*快照于 2026-12-18 02:00/)).toBeInTheDocument();
@@ -206,7 +204,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
   it('切换月份重算达成率与同比，缺基期时直说不补数', async () => {
     const user = userEvent.setup();
     renderWithProviders(
-      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+      <ConsumptionView data={DATA} meta={{ centerName: '示例学习中心', statMonth: '2026-12' }} live={LIVE} />,
     );
     await user.selectOptions(screen.getByLabelText('消费目标月份'), '2026-11');
     expect(screen.getAllByText('2,487.5 h').length).toBeGreaterThan(0);
@@ -217,7 +215,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
 
   it('全产品逐日汇总即使下发也不渲染，避免把班课与个性化混在一起', () => {
     renderWithProviders(
-      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+      <ConsumptionView data={DATA} meta={{ centerName: '示例学习中心', statMonth: '2026-12' }} live={LIVE} />,
     );
     expect(screen.getByText('月度课时消耗')).toBeInTheDocument();
     expect(screen.queryByText('教师逐日课时（校区合计）')).toBeNull();
@@ -271,7 +269,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
     const { unmount } = renderWithProviders(
       <ConsumptionView
         data={DATA}
-        meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }}
+        meta={{ centerName: '示例学习中心', statMonth: '2026-12' }}
         live={{ ...LIVE, teacherConsume }}
       />,
     );
@@ -279,7 +277,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
     expect(screen.getByRole('table', { name: '教师课消明细' })).toBeInTheDocument();
     unmount();
     renderWithProviders(
-      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+      <ConsumptionView data={DATA} meta={{ centerName: '示例学习中心', statMonth: '2026-12' }} live={LIVE} />,
     );
     expect(screen.queryByRole('heading', { name: '教师课消课时（月度明细）' })).toBeNull();
   });

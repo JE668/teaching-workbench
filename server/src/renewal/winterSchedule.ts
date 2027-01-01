@@ -47,9 +47,9 @@ const DEFAULT_CONFIGS: WinterStageConfig[] = [
   {
     stage: DEFAULT_STAGE,
     name: '寒假课表',
-    fileId: process.env.WINTER_FILE_ID || 'mpJPGd2AxrMSV8pnXfqArxa63NvTaGSUB',
+    fileId: (process.env.WINTER_FILE_ID || '').trim(),
     sheetId: Number(process.env.WINTER_SHEET_ID || 1),
-    docUrl: process.env.WINTER_DOC_URL || 'https://www.kdocs.cn/l/csta3jRoj1Zv',
+    docUrl: (process.env.WINTER_DOC_URL || '').trim(),
     enabled: true,
   },
 ];
@@ -92,8 +92,7 @@ export function resolveKdocsCli(candidates: string[] = kdocsCliCandidates()): st
       '）',
   );
 }
-// WINTER_FILE_ID 已并入 DEFAULT_CONFIGS（见上）；source_file_id 沿用该值便于追溯。
-const WINTER_FILE_ID = process.env.WINTER_FILE_ID || 'mpJPGd2AxrMSV8pnXfqArxa63NvTaGSUB';
+// 课表来源 fileId 不再硬编码：取自当前生效的阶段配置（config.fileId），写入 source_file_id 便于追溯。
 
 const execFileAsync = promisify(execFile);
 
@@ -310,7 +309,13 @@ async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> 
 }
 
 /** 写库：事务删旧插新（owner_id 分区）。 */
-function writeWinterSchedule(userId: number, stage: string, rows: WinterScheduleRow[], fetchedAt: string): void {
+function writeWinterSchedule(
+  userId: number,
+  stage: string,
+  rows: WinterScheduleRow[],
+  fetchedAt: string,
+  sourceFileId: string,
+): void {
   const ins = renewalDb.prepare(`
     INSERT INTO winter_schedule
       (owner_id, stage, subject, teacher, student, class_type, time_slot, source_file_id, fetched_at)
@@ -327,7 +332,7 @@ function writeWinterSchedule(userId: number, stage: string, rows: WinterSchedule
         r.student,
         r.classType ?? null,
         r.timeSlot ?? null,
-        WINTER_FILE_ID,
+        sourceFileId,
         fetchedAt,
       );
     }
@@ -363,6 +368,22 @@ export function getWinterConfigs(userId: number): WinterStageConfig[] {
     sheetId: Number(r.sheet_id),
     docUrl: r.doc_url ?? undefined,
     enabled: r.enabled === 1,
+  }));
+}
+
+/**
+ * 对阶段配置脱敏：非管理员拿不到金山文档 fileId 与原始文档链接，
+ * 避免课表 URL / 文档 ID 随接口返回给普通用户。
+ */
+export function redactWinterConfigs(configs: WinterStageConfig[], isAdmin: boolean): WinterStageConfig[] {
+  if (isAdmin) return configs;
+  return configs.map((c) => ({
+    stage: c.stage,
+    name: c.name,
+    fileId: '',
+    sheetId: c.sheetId,
+    docUrl: undefined,
+    enabled: c.enabled,
   }));
 }
 
@@ -418,6 +439,11 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
     try {
       const configs = getWinterConfigs(userId);
       const config = configFor(cfg, configs);
+      if (!config.fileId) {
+        throw new Error(
+          '阶段「' + config.name + '」未配置金山文档 fileId，请在 .env 设置 WINTER_FILE_ID 或保存课表配置',
+        );
+      }
       const rangeData = await fetchGrid(config.fileId, config.sheetId);
       const grid = buildGrid(rangeData);
       const rows = parseWinterSchedule(grid);
@@ -428,7 +454,7 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
         return emptyResult('empty', message, durationMs);
       }
       const fetchedAt = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
-      writeWinterSchedule(userId, cfg, rows, fetchedAt);
+      writeWinterSchedule(userId, cfg, rows, fetchedAt, config.fileId);
       const durationMs = Date.now() - startedAt;
       const teachers = new Set(rows.map((r) => r.teacher)).size;
       const students = new Set(rows.map((r) => r.student)).size;

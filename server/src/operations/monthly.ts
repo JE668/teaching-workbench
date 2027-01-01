@@ -284,7 +284,7 @@ function structureOf(
 /**
  * 现金流按「业绩人员归属部门」拆。
  *
- * 不能拿 BOSS 的 signStaffOrganization 直接当部门：USER 视角里它回的是「小榄龙山学习中心」，
+ * 不能拿 BOSS 的 signStaffOrganization 直接当部门：USER 视角里它回的是校区名，
  * 全公司都在同一个学习中心，画出来就是一条 100% 的柱子。这里复用续费看板那套归属规则：
  * 人工设定 > 非机构名组织 > 人事主岗位 > 学管/老师名册兜底。
  */

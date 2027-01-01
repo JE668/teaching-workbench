@@ -87,7 +87,7 @@ function board(overrides: Partial<OpsMonthlyBoard> = {}): OpsMonthlyBoard {
       total: 3575171.5,
       byProduct: [{ label: '一对一', value: 3384545, share: 94.7 }],
       byContract: [{ label: '续费合同', value: 3482766, share: 97.4 }],
-      byOrg: [{ label: '小榄龙山学习中心', value: 3575171.5, share: 100 }],
+      byOrg: [{ label: '示例学习中心', value: 3575171.5, share: 100 }],
     },
     service: {
       done: 4,

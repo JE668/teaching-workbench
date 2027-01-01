@@ -30,9 +30,9 @@ function subjectRow(id: string, renewed: '是' | '否') {
   return {
     student_id: id,
     student_name: '学生' + id,
-    teacher_name: '丁玉敏',
+    teacher_name: '赵老师',
     teacher_no: 'X1',
-    study_manager_name: '郑淼林',
+    study_manager_name: '学管乙',
     grade_name: '初三',
     subject_group_name: '理综组',
     subject_name: '化学',
@@ -50,7 +50,7 @@ function studentRow(id: string, renewed: '是' | '否') {
   return {
     student_id: id,
     student_name: '学生' + id,
-    staff_name: '林碧桃',
+    staff_name: '沈老师',
     grade_name: '初一',
     first_time: '2026-05-14',
     between_day: 206,
@@ -205,10 +205,10 @@ test('该月已有 Excel 批次时合并进那一条，业绩与上传时刻不�
       "INSERT INTO renewal_report (file_name, file_hash, stat_month, center_name, uploaded_by, row_count, status, note, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, 'committed', ?, ?)",
     )
     .run(
-      '小榄龙山 2026-11',
+      '示例学习中心 2026-11',
       'excel-hash-11',
       '2026-11',
-      '小榄龙山学习中心',
+      '示例学习中心',
       106,
       99,
       'Excel 上传',

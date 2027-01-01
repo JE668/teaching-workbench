@@ -21,7 +21,7 @@ function bizReport(name = '经营总览测试.xlsx'): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
+    VALUES (?, NULL, 1, '2026-12', '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
   `,
     )
     .run(name, BIZ_USER);
@@ -63,8 +63,8 @@ function addLesson(
       opts.studentId ?? null,
       opts.student,
       opts.grade ?? '初二',
-      opts.manager ?? '郑淼林',
-      opts.teacher ?? '许迪麟',
+      opts.manager ?? '学管乙',
+      opts.teacher ?? '钱老师',
       opts.subject ?? '数学',
       opts.product ?? '1对1',
       opts.scheduled ?? opts.actual ?? 2,
@@ -86,7 +86,7 @@ function addStock(
       `
     INSERT INTO renewal_remaining_hours
       (report_id, student_name, student_id, grade, school, subject, student_status, subject_status, remaining_hours, stop_date, source_row)
-    VALUES (?, ?, ?, '初二', '小榄龙山学习中心', '数学', '在读', ?, ?, ?, 2)
+    VALUES (?, ?, ?, '初二', '示例学习中心', '数学', '在读', ?, ?, ?, 2)
   `,
     )
     .run(reportId, student, studentId, status, hours, stopDate);
@@ -162,7 +162,7 @@ test('金额走业绩快照，课次月份和业绩月份不一样时各自报�
     .prepare(
       `
     INSERT INTO renewal_live_perf (report_id, uploaded_by, person, person_no, contract_type, student, grade, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
-    VALUES (?, 1, '郑淼林', 'X49763', '续费合同', '学生甲', '初二', ?, ?, ?, 0, ?, 2)
+    VALUES (?, 1, '学管乙', 'X49763', '续费合同', '学生甲', '初二', ?, ?, ?, 0, ?, 2)
   `,
     )
     .run(reportId, '一对一', 3000, 20000, 23000);
@@ -170,7 +170,7 @@ test('金额走业绩快照，课次月份和业绩月份不一样时各自报�
     .prepare(
       `
     INSERT INTO renewal_live_perf (report_id, uploaded_by, person, person_no, contract_type, student, grade, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
-    VALUES (?, 1, '郑淼林', 'X49763', '续费合同', '学生乙', '初二', ?, ?, ?, 0, ?, 3)
+    VALUES (?, 1, '学管乙', 'X49763', '续费合同', '学生乙', '初二', ?, ?, ?, 0, ?, 3)
   `,
     )
     .run(reportId, '小班', 4000, 0, 4000);
@@ -193,7 +193,7 @@ test('科次流失 = 新增结课 + 本月冻结的停课，停课带走剩余�
     .prepare(
       `
     INSERT INTO renewal_close_event (report_id, student_name, student_id, subject, manager, teacher, month, status, grade, source_row)
-    VALUES (?, '学生甲', 'A', '数学', '郑淼林', '许迪麟', '2026-11月', '新增结课', '初二', 2)
+    VALUES (?, '学生甲', 'A', '数学', '学管乙', '钱老师', '2026-11月', '新增结课', '初二', 2)
   `,
     )
     .run(reportId);
@@ -201,7 +201,7 @@ test('科次流失 = 新增结课 + 本月冻结的停课，停课带走剩余�
     .prepare(
       `
     INSERT INTO renewal_close_event (report_id, student_name, student_id, subject, manager, teacher, month, status, grade, source_row)
-    VALUES (?, '学生乙', 'B', '英语', '林碧桃', '麦锦聪', '2026-10月', '新增结课', '初二', 3)
+    VALUES (?, '学生乙', 'B', '英语', '沈老师', '周老师', '2026-10月', '新增结课', '初二', 3)
   `,
     )
     .run(reportId);

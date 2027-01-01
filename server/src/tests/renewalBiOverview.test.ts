@@ -181,10 +181,10 @@ function addActualPerf(
 test('现金流完成率按未扣退费口径：退费不冲减完成率（gross 做分子）', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
-  addManager(id, { manager: '郑淼林(X49763)', cashflow: 52500, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
+  addManager(id, { manager: '学管乙(X49763)', cashflow: 52500, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
   // 同一笔续费有退费：total = 52500（BOSS 已扣退费），refund = 7500 → gross = 60000
   addActualPerf(id, {
-    person: '郑淼林(X49763)',
+    person: '学管乙(X49763)',
     student: '学生甲',
     amount: 52500,
     refund: 7500,
@@ -198,7 +198,7 @@ test('现金流完成率按未扣退费口径：退费不冲减完成率（gross
   assert.equal(bi.cashflow.refund, 7500);
   // 完成率用 gross：60000 / 100000 = 60%，而不是 52500 / 100000 = 52.5%
   assert.equal(Math.round((bi.cashflow.completion ?? 0) * 100) / 100, 60);
-  const first = bi.cashflow.byManager.find((row) => row.manager === '郑淼林(X49763)');
+  const first = bi.cashflow.byManager.find((row) => row.manager === '学管乙(X49763)');
   assert.ok(first);
   assert.equal(Math.round((first.completion ?? 0) * 100) / 100, 60);
 });
@@ -259,13 +259,13 @@ test('旧批次没解析定金券时，从同月同中心的新批次补券，�
   const oldReport = freshReport();
   renewalDb
     .prepare(
-      "UPDATE renewal_report SET stat_month = '2026-12', center_name = '小榄龙山学习中心', status = 'committed' WHERE id = ?",
+      "UPDATE renewal_report SET stat_month = '2026-12', center_name = '示例学习中心', status = 'committed' WHERE id = ?",
     )
     .run(oldReport);
   const donor = freshReport();
   renewalDb
     .prepare(
-      "UPDATE renewal_report SET stat_month = '2026-12', center_name = '小榄龙山学习中心', status = 'committed' WHERE id = ?",
+      "UPDATE renewal_report SET stat_month = '2026-12', center_name = '示例学习中心', status = 'committed' WHERE id = ?",
     )
     .run(donor);
   addCoupon(donor, { studentId: 'S1', payStatus: '已支付', sourceRow: 2 });
@@ -467,13 +467,13 @@ test('预存学生与非预存学生的续科率分开算', () => {
 test('现金流按续费合同累加，同一学生的产品拆行只算一单', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
-  addManager(id, { manager: '郑淼林(X49763)', cashflow: 52500, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
-  addManager(id, { manager: '林碧桃(X138492)', cashflow: 10000, task: 20000, renewed: 1, tutored: 5, sourceRow: 3 });
-  // 郑淼林名下同一个学生一笔续费买了 1对1 + 小班 + 其他，业绩明细是 3 行
-  addActualPerf(id, { person: '郑淼林(X49763)', student: '学生甲', amount: 30000, sourceRow: 2, product: '一对一' });
-  addActualPerf(id, { person: '郑淼林(X49763)', student: '学生甲', amount: 20000, sourceRow: 3, product: '一对多' });
-  addActualPerf(id, { person: '郑淼林(X49763)', student: '学生甲', amount: 2500, sourceRow: 4, product: '小班' });
-  addActualPerf(id, { person: '林碧桃(X138492)', student: '学生乙', amount: 10000, sourceRow: 5 });
+  addManager(id, { manager: '学管乙(X49763)', cashflow: 52500, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
+  addManager(id, { manager: '沈老师(X138492)', cashflow: 10000, task: 20000, renewed: 1, tutored: 5, sourceRow: 3 });
+  // 学管乙名下同一个学生一笔续费买了 1对1 + 小班 + 其他，业绩明细是 3 行
+  addActualPerf(id, { person: '学管乙(X49763)', student: '学生甲', amount: 30000, sourceRow: 2, product: '一对一' });
+  addActualPerf(id, { person: '学管乙(X49763)', student: '学生甲', amount: 20000, sourceRow: 3, product: '一对多' });
+  addActualPerf(id, { person: '学管乙(X49763)', student: '学生甲', amount: 2500, sourceRow: 4, product: '小班' });
+  addActualPerf(id, { person: '沈老师(X138492)', student: '学生乙', amount: 10000, sourceRow: 5 });
 
   const bi = getBiOverview(id, 1);
   assert.equal(bi.cashflow.total, 62500);
@@ -482,7 +482,7 @@ test('现金流按续费合同累加，同一学生的产品拆行只算一单',
   assert.equal(bi.cashflow.contracts, 2, '4 行明细 · 2 份合同：同生同年级的多产品行合并');
   assert.equal(bi.cashflow.avgOrder, 31250, '单均按合同算，不按产品行算');
   assert.equal(bi.cashflow.perStudent, 4166.666666666667, '人均单产分母取带生数 15，不是学生明细行数');
-  const first = bi.cashflow.byManager.find((row) => row.manager === '郑淼林(X49763)');
+  const first = bi.cashflow.byManager.find((row) => row.manager === '学管乙(X49763)');
   assert.ok(first);
   assert.equal(first.contracts, 1);
   assert.equal(first.cashflow, 52500);
@@ -492,9 +492,9 @@ test('现金流按续费合同累加，同一学生的产品拆行只算一单',
 test('同一学生换年级签第二单算两份合同', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
-  addManager(id, { manager: '郑淼林(X49763)', cashflow: 30000, task: 40000, renewed: 1, tutored: 5, sourceRow: 2 });
-  addActualPerf(id, { person: '郑淼林(X49763)', student: '学生甲', grade: '初二', amount: 10000, sourceRow: 2 });
-  addActualPerf(id, { person: '郑淼林(X49763)', student: '学生甲', grade: '初三', amount: 20000, sourceRow: 3 });
+  addManager(id, { manager: '学管乙(X49763)', cashflow: 30000, task: 40000, renewed: 1, tutored: 5, sourceRow: 2 });
+  addActualPerf(id, { person: '学管乙(X49763)', student: '学生甲', grade: '初二', amount: 10000, sourceRow: 2 });
+  addActualPerf(id, { person: '学管乙(X49763)', student: '学生甲', grade: '初三', amount: 20000, sourceRow: 3 });
 
   const bi = getBiOverview(id, 1);
   assert.equal(bi.cashflow.contracts, 2, '年级变了就是另一次签约，不能并成一单');
@@ -503,8 +503,8 @@ test('同一学生换年级签第二单算两份合同', () => {
 test('学管名册外的签单不进达成率，只在 offRoster 里说明', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
-  addManager(id, { manager: '郑淼林(X49763)', cashflow: 30000, task: 40000, renewed: 1, tutored: 5, sourceRow: 2 });
-  addActualPerf(id, { person: '郑淼林(X49763)', student: '学生甲', amount: 30000, sourceRow: 2 });
+  addManager(id, { manager: '学管乙(X49763)', cashflow: 30000, task: 40000, renewed: 1, tutored: 5, sourceRow: 2 });
+  addActualPerf(id, { person: '学管乙(X49763)', student: '学生甲', amount: 30000, sourceRow: 2 });
   // 包涵不是学管：签了 2 个学生，业绩明细里有、学管表里没有
   addActualPerf(id, { person: '包涵', student: '学生乙', amount: 6600, sourceRow: 3, product: '小班' });
   addActualPerf(id, { person: '包涵', student: '学生乙', amount: 200, sourceRow: 4, product: '其他' });
@@ -523,12 +523,12 @@ test('学管名册外的签单不进达成率，只在 offRoster 里说明', () 
 test('名册外说明段按金额从大到小列人，机构汇总行不算签单人', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
-  addManager(id, { manager: '郑淼林(X49763)', cashflow: 30000, task: 40000, renewed: 1, tutored: 5, sourceRow: 2 });
-  addActualPerf(id, { person: '郑淼林(X49763)', student: '学生甲', amount: 30000, sourceRow: 2 });
+  addManager(id, { manager: '学管乙(X49763)', cashflow: 30000, task: 40000, renewed: 1, tutored: 5, sourceRow: 2 });
+  addActualPerf(id, { person: '学管乙(X49763)', student: '学生甲', amount: 30000, sourceRow: 2 });
   addActualPerf(id, { person: '包涵', student: '学生乙', amount: 6600, sourceRow: 3, product: '小班' });
   addActualPerf(id, { person: '朱丽燕', student: '学生丙', amount: 35630, sourceRow: 4 });
   // 汇总行：业绩人员写的是学习中心，不是人
-  addActualPerf(id, { person: '小榄龙山学习中心', student: '', amount: 1000, sourceRow: 5 });
+  addActualPerf(id, { person: '示例学习中心', student: '', amount: 1000, sourceRow: 5 });
 
   const bi = getBiOverview(id, 1);
   assert.deepEqual(bi.cashflow.offRoster?.persons, ['朱丽燕', '包涵'], '按金额排序，机构行剔掉');
@@ -538,12 +538,12 @@ test('名册外说明段按金额从大到小列人，机构汇总行不算签�
 test('个性化现金流只算 1对1 + 1对多，班课与其他不并进来', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
-  addManager(id, { manager: '郑淼林(X49763)', cashflow: 56100, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
+  addManager(id, { manager: '学管乙(X49763)', cashflow: 56100, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
   // BOSS 快照：1对1 30000 + 1对多 20000 + 小班 5000 + 其他 1000，现金合计 56000。
-  addActualPerf(id, { person: '郑淼林(X49763)', amount: 30000, product: '一对一', sourceRow: 2 });
-  addActualPerf(id, { person: '郑淼林(X49763)', amount: 20000, product: '一对多', sourceRow: 3 });
-  addActualPerf(id, { person: '郑淼林(X49763)', amount: 5000, product: '小班', sourceRow: 4 });
-  addActualPerf(id, { person: '郑淼林(X49763)', amount: 1000, product: '其他', sourceRow: 5 });
+  addActualPerf(id, { person: '学管乙(X49763)', amount: 30000, product: '一对一', sourceRow: 2 });
+  addActualPerf(id, { person: '学管乙(X49763)', amount: 20000, product: '一对多', sourceRow: 3 });
+  addActualPerf(id, { person: '学管乙(X49763)', amount: 5000, product: '小班', sourceRow: 4 });
+  addActualPerf(id, { person: '学管乙(X49763)', amount: 1000, product: '其他', sourceRow: 5 });
 
   const bi = getBiOverview(id, 1);
   assert.equal(bi.cashflow.total, 56000);

@@ -21,7 +21,7 @@ export function splitReport(report: string): { head: string; tail: string } {
 /** 文档标题（与 Word 导出的大标题、文件名前缀一致） */
 export const DOCX_DOC_TITLE = '星火个性化教学听评课表';
 
-/** 导出文件名：星火个性化教学听评课表 10.17 周江凌.txt
+/** 导出文件名：星火个性化教学听评课表 10.17 李老师.txt
  *
  * 第三段是**被听课老师**的姓名，不是评课人签名；日期取听课日期的 MM.DD。
  * txt / png / docx 三种导出统一用这个命名（docx 由后端生成，这里只在

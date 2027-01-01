@@ -5,9 +5,10 @@
  */
 import { renewalDb } from '../renewal/db.js';
 import { fetchReportRows, type BiSession } from '../renewal/biClient.js';
+import { DEFAULT_ORG_ID as PLATFORM_ORG_ID } from '../config/platform.js';
 
 export const ATTENDANCE_REPORT_CODE = 'rptXhOooAttendDetail';
-export const DEFAULT_BI_ORG = 'ORG0000000706';
+export const DEFAULT_BI_ORG = PLATFORM_ORG_ID;
 export interface AttendanceSyncResult {
   month: string;
   status: 'succeeded' | 'empty';

@@ -16,7 +16,7 @@ import type { RateStudentRow } from './renewal';
 function student(partial: Partial<RateStudentRow> & { studentName: string }): RateStudentRow {
   return {
     studentId: partial.studentName,
-    managerName: '郑淼林',
+    managerName: '学管乙',
     grade: '初二',
     courseProduct: '1对1',
     enrollDays: 30,
@@ -33,8 +33,8 @@ const STUDENTS: RateStudentRow[] = [
   student({ studentName: '甲', renewed: true, renewTime: '2026-12-01 09:00:00', sourceRow: 1 }),
   student({ studentName: '乙', renewed: true, renewTime: '2026-12-03 18:00:00', sourceRow: 2 }),
   student({ studentName: '丙', sourceRow: 3 }),
-  student({ studentName: '丁', managerName: '林碧桃', renewed: true, renewTime: '2026-12-01 10:00:00', sourceRow: 4 }),
-  student({ studentName: '戊', managerName: '林碧桃', sourceRow: 5 }),
+  student({ studentName: '丁', managerName: '沈老师', renewed: true, renewTime: '2026-12-01 10:00:00', sourceRow: 4 }),
+  student({ studentName: '戊', managerName: '沈老师', sourceRow: 5 }),
   student({ studentName: '己', renewed: true, renewTime: null, sourceRow: 6 }),
   student({ studentName: '庚', renewed: true, renewTime: '2026-11-30 23:00:00', sourceRow: 7 }),
   student({ studentName: '辛', managerName: '', sourceRow: 8 }),
@@ -62,7 +62,7 @@ describe('dailyRenewal 逐日续生口径', () => {
 
   it('按学管基数降序、未分配垫底；累计续生率分母固定为整月基数', () => {
     const matrix = buildDailyRenewal(STUDENTS, '2026-12', TODAY);
-    expect(matrix.rows.map((row) => row.manager)).toEqual(['郑淼林', '林碧桃', '未分配']);
+    expect(matrix.rows.map((row) => row.manager)).toEqual(['学管乙', '沈老师', '未分配']);
     const zheng = matrix.rows[0];
     expect(zheng.base).toBe(5);
     expect(zheng.renewed).toBe(4);
@@ -85,8 +85,8 @@ describe('dailyRenewal 逐日续生口径', () => {
   });
 
   it('下钻：某学管某天、某学管整月、全员某天', () => {
-    expect(studentsRenewedOn(STUDENTS, '郑淼林', '2026-12-01').map((row) => row.studentName)).toEqual(['甲']);
-    expect(studentsRenewedBy(STUDENTS, '郑淼林').map((row) => row.studentName)).toEqual(['庚', '甲', '乙', '己']);
+    expect(studentsRenewedOn(STUDENTS, '学管乙', '2026-12-01').map((row) => row.studentName)).toEqual(['甲']);
+    expect(studentsRenewedBy(STUDENTS, '学管乙').map((row) => row.studentName)).toEqual(['庚', '甲', '乙', '己']);
     expect(studentsRenewedOnDate(STUDENTS, '2026-12-01').map((row) => row.studentName)).toEqual(['丁', '甲']);
     expect(studentsRenewedOnDate(STUDENTS, '2026-12-02')).toEqual([]);
   });
@@ -103,7 +103,7 @@ describe('dailyRenewal 逐日续生口径', () => {
     expect(rows).toHaveLength(15);
     expect(rows.some((row) => row.manager === '合计' || row.manager === '全员')).toBe(false);
     expect(rows[0]).toEqual({
-      manager: '郑淼林',
+      manager: '学管乙',
       date: '2026-12-01',
       weekday: '周二',
       base: 5,
@@ -114,7 +114,7 @@ describe('dailyRenewal 逐日续生口径', () => {
       monthRate: 80,
     });
     // 整月已续含没日期的己与跨月的庚；它们不进任何一天的累计
-    const zhengLast = rows.filter((row) => row.manager === '郑淼林')[4];
+    const zhengLast = rows.filter((row) => row.manager === '学管乙')[4];
     expect(zhengLast.date).toBe('2026-12-05');
     expect(zhengLast.daily).toBe(0);
     expect(zhengLast.cumulative).toBe(2);
@@ -129,7 +129,7 @@ describe('dailyRenewal 逐日续生口径', () => {
     const rows = buildDailyRenewalExport(matrix, ['2026-12-01', '2026-12-03']);
     expect(rows).toHaveLength(6);
     expect(rows.every((row) => row.date === '2026-12-01' || row.date === '2026-12-03')).toBe(true);
-    const zheng03 = rows.find((row) => row.manager === '郑淼林' && row.date === '2026-12-03');
+    const zheng03 = rows.find((row) => row.manager === '学管乙' && row.date === '2026-12-03');
     // 12-03 当天 1 人，累计仍是 2 人（12-01 的 1 人 + 当天 1 人），不是只有导出的两天里重新从 0 数
     expect(zheng03).toMatchObject({ daily: 1, cumulative: 2, rate: 40, monthRenewed: 4, monthRate: 80 });
     expect(buildDailyRenewalExport(matrix, [])).toEqual([]);
@@ -155,7 +155,7 @@ describe('dailyRenewal 逐日续生口径', () => {
     expect(rows).toHaveLength(5);
     expect(rows.map((row) => row.studentName).sort()).toEqual(['丁', '乙', '己', '庚', '甲'].sort());
     expect(rows[0]).toEqual({
-      manager: '郑淼林',
+      manager: '学管乙',
       studentName: '甲',
       studentId: '甲',
       grade: '初二',
@@ -164,10 +164,10 @@ describe('dailyRenewal 逐日续生口径', () => {
       weekday: '周二',
       note: '',
     });
-    // 郑淼林在前（名册 5 人 > 林碧桃 2 人）：甲 12-01、乙 12-03，没归属日期的己/庚垫底
+    // 学管乙在前（名册 5 人 > 沈老师 2 人）：甲 12-01、乙 12-03，没归属日期的己/庚垫底
     expect(rows.slice(0, 2).map((row) => row.studentName)).toEqual(['甲', '乙']);
     expect(rows[4]).toMatchObject({
-      manager: '林碧桃',
+      manager: '沈老师',
       studentName: '丁',
       date: '2026-12-01',
       weekday: '周二',
@@ -243,9 +243,9 @@ describe('dailyRenewal 学生名单（下钻抽屉共用）', () => {
     expect(rows).toHaveLength(8);
     expect(rows.filter((row) => row.renewed)).toHaveLength(5);
     const bing = rows.find((row) => row.studentName === '丙')!;
-    expect(bing).toMatchObject({ manager: '郑淼林', renewed: false, date: '', weekday: '', note: '未续费' });
-    // 郑淼林：12-01 甲、12-03 乙在前；没有归属日期的（己 无时间、庚 不在本月、丙 未续费）垫底
-    const mine = rows.filter((row) => row.manager === '郑淼林');
+    expect(bing).toMatchObject({ manager: '学管乙', renewed: false, date: '', weekday: '', note: '未续费' });
+    // 学管乙：12-01 甲、12-03 乙在前；没有归属日期的（己 无时间、庚 不在本月、丙 未续费）垫底
+    const mine = rows.filter((row) => row.manager === '学管乙');
     expect(mine.slice(0, 2).map((row) => row.studentName)).toEqual(['甲', '乙']);
     expect(mine.slice(2).every((row) => row.date === '')).toBe(true);
     expect(rows.find((row) => row.studentName === '庚')).toMatchObject({ renewed: true, note: '不在本月', date: '' });

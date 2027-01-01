@@ -47,7 +47,7 @@ UI 打分表 items[8] + highlight + optimize
 | 列 | 类型 | 用途 |
 |---|---|---|
 | `form_version` | `TEXT NOT NULL DEFAULT 'v1'` | 表版本。默认 `'v1'`，存量记录不会跑进新版列表 |
-| `campus` | `TEXT` | 校区，UI 默认「小榄龙山学习中心」 |
+| `campus` | `TEXT` | 校区，UI 默认取 CAMPUS_NAME 环境变量（未配置时为占位值） |
 | `subject_group` | `TEXT` | 科组 |
 | `score_json` | `TEXT NOT NULL DEFAULT '[]'` | 8 项 `{score, comment}` 的 JSON |
 | `total_score` | `INTEGER` | 8 项相加。**一个分都没打时为 NULL** |
@@ -71,7 +71,7 @@ UI 打分表 items[8] + highlight + optimize
 
 - 「听课人和听课时间:」= 设置里的签名 + `26.12.05` 格式日期（同旧表口径）
 - 「被听课老师签名」= 被听课老师姓名（用户指定；需要手签就把这格清掉再打印）
-- 校区为空时填「小榄龙山学习中心」
+- 校区为空时填 CAMPUS_NAME（未配置时为占位值）
 
 ## 五、文件清单
 

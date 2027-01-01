@@ -109,7 +109,7 @@ export default function TeachingData() {
       // 上游用 query 传 fetch_id（/download?fetch_id=...），不是路径参数
       const file = await api.downloadFile('/teaching-data/download?fetch_id=' + encodeURIComponent(result.fetchId));
       const model = MODEL_OPTIONS.find((item) => item.value === filters.modelType)?.label || '教学数据';
-      const filename = '晓教育_' + model + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+      const filename = '数据平台_' + model + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
       saveDownloadedFile(file.blob, file.filename || filename);
       success('Excel 已下载');
     } catch (reason) {
@@ -135,7 +135,7 @@ export default function TeachingData() {
             </div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl heading-gradient">教学数据提取</h1>
             <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
-              连接晓教育平台，提取课堂反馈、个辅方案、阶段评估和课前备课明细，预览后导出完整 Excel。
+              连接数据平台，提取课堂反馈、个辅方案、阶段评估和课前备课明细，预览后导出完整 Excel。
             </p>
           </div>
           <ol className="grid grid-cols-3 gap-2 lg:w-[390px]" aria-label="提取步骤">

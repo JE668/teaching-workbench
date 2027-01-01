@@ -68,7 +68,7 @@ describe('听评课 v2 接口', () => {
         observedAt: '2026-12-05',
         classNotes: '导入用错题切入…',
         formVersion: 'v2',
-        campus: '小榄龙山学习中心',
+        campus: '示例学习中心',
         subjectGroup: '数学科组',
         scoreItems: SCORE_ITEMS,
       },
@@ -80,7 +80,7 @@ describe('听评课 v2 接口', () => {
   test('新建 v2 记录：结构化得分与总分落库，默认不污染 v1 列表', async () => {
     const obs = await createV2();
     assert.equal(obs.formVersion, 'v2');
-    assert.equal(obs.campus, '小榄龙山学习中心');
+    assert.equal(obs.campus, '示例学习中心');
     assert.equal(obs.subjectGroup, '数学科组');
     assert.equal(obs.scoreItems.length, 8);
     assert.equal(obs.scoreItems[1].score, 32);
@@ -112,7 +112,7 @@ describe('听评课 v2 接口', () => {
       body: { scoreItems: SCORE_ITEMS.map((it, i) => (i === 0 ? { ...it, score: 10 } : it)) },
     });
     assert.equal(upd.status, 200);
-    assert.equal(upd.body.observation.campus, '小榄龙山学习中心', '未提交的校区被冲掉了');
+    assert.equal(upd.body.observation.campus, '示例学习中心', '未提交的校区被冲掉了');
     assert.equal(upd.body.observation.subjectGroup, '数学科组');
     assert.equal(upd.body.observation.topic, '一次函数的图象');
     assert.equal(upd.body.observation.formVersion, 'v2');
@@ -135,7 +135,7 @@ describe('听评课 v2 接口', () => {
     const xml = await (zip.file('word/document.xml') as any).async('string');
 
     assert.equal(xml.includes('{{'), false, '不应残留占位符');
-    assert.ok(xml.includes('小榄龙山学习中心'), '校区应填入');
+    assert.ok(xml.includes('示例学习中心'), '校区应填入');
     assert.ok(xml.includes('数学科组'), '科组应填入');
     assert.ok(xml.includes('一次函数的图象'), '课题应填入');
     // 新表的纵向合并格文字，旧模板里没有这两列

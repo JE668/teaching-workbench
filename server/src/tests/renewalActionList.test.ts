@@ -320,10 +320,10 @@ function focusItem(key: string, studentKey: string, owner: string, rank: number)
 
 test('今日聚焦：每人配额内按紧急度挑，一个学生只推一条，其余留在本周池', () => {
   const items = [
-    focusItem('hours:id:A', 'id:A', '郑淼林', 0),
-    focusItem('noPlan:id:A', 'id:A', '郑淼林', 1),
-    focusItem('unrenewed:id:B', 'id:B', '郑淼林', 2),
-    focusItem('churn:id:C', 'id:C', '林碧桃', 0),
+    focusItem('hours:id:A', 'id:A', '学管乙', 0),
+    focusItem('noPlan:id:A', 'id:A', '学管乙', 1),
+    focusItem('unrenewed:id:B', 'id:B', '学管乙', 2),
+    focusItem('churn:id:C', 'id:C', '沈老师', 0),
   ];
   const plan = buildFocusPlan(items, 1);
   assert.equal(plan.quotaPerOwner, 1);
@@ -335,8 +335,8 @@ test('今日聚焦：每人配额内按紧急度挑，一个学生只推一条�
   assert.deepEqual(
     plan.byOwner.map((row) => [row.owner, row.total, row.picked, row.pending]),
     [
-      ['郑淼林', 3, 1, 2],
-      ['林碧桃', 1, 1, 0],
+      ['学管乙', 3, 1, 2],
+      ['沈老师', 1, 1, 0],
     ],
   );
 

@@ -18,7 +18,7 @@ function newReport(name = '经营看板测试.xlsx', owner = USER): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
+    VALUES (?, NULL, 1, '2026-12', '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
   `,
     )
     .run(name, owner);
@@ -74,7 +74,7 @@ function addSubject(
       id,
       name,
       opts.teacher ?? '张晋铭',
-      opts.manager ?? '郑淼林',
+      opts.manager ?? '学管乙',
       opts.subject ?? '数学',
       opts.hours ?? 30,
       opts.segment ?? '24-40小时',
@@ -91,7 +91,7 @@ function addLivePerf(
       `
     INSERT INTO renewal_live_perf
       (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row)
-    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, ?, '续费合同', ?, 0, ?, ?, 0, 0, (? - ?), 'USER_USER', 2)
+    VALUES (?, ?, '2026-12', ?, 'X1', '示例学习中心', '签约老师', '示例学习中心', ?, ?, '续费合同', ?, 0, ?, ?, 0, 0, (? - ?), 'USER_USER', 2)
   `,
     )
     .run(
@@ -166,8 +166,8 @@ test('营业收入走实时快照，金额按新签+续费，退费单列；合�
   const reportId = newReport('经营看板-收入.xlsx');
   addSubject(reportId, 'stu-1', '学生甲');
   // 同一个学生一次续了 1对1 和 1对多：业绩表两行，合同只有一份
-  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 10000, product: '一对一' });
-  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 5000, product: '一对多' });
+  addLivePerf(reportId, '学管乙', { student: '学生甲', renew: 10000, product: '一对一' });
+  addLivePerf(reportId, '学管乙', { student: '学生甲', renew: 5000, product: '一对多' });
   addLivePerf(reportId, '外签老师', { student: '学生乙', renew: 2000, refund: 500 });
   addLivePerf(reportId, '外签老师', { student: '学生丙', renew: 0, refund: 300, product: '其他' });
   // 同一个学生换了年级再签一单：这是第二份合同，不能并进上一份
@@ -204,11 +204,11 @@ test('营业收入走实时快照，金额按新签+续费，退费单列；合�
   const one2many = revenue.byProduct.find((row) => row.label === '一对多');
   assert.equal(one2many?.contracts, 1);
 
-  // 学管名单来自科次明细：郑淼林算学管，其他签单人归「非学管」
-  const zheng = revenue.byPerson.find((row) => row.person === '郑淼林');
+  // 学管名单来自科次明细：学管乙算学管，其他签单人归「非学管」
+  const zheng = revenue.byPerson.find((row) => row.person === '学管乙');
   const outsider = revenue.byPerson.find((row) => row.person === '外签老师');
   assert.equal(zheng?.isManager, true);
-  // 郑淼林两行并成一份合同，明细行仍是 2
+  // 学管乙两行并成一份合同，明细行仍是 2
   assert.equal(zheng?.contracts, 1);
   assert.equal(zheng?.detailRows, 2);
   assert.equal(outsider?.isManager, false);
@@ -220,9 +220,9 @@ test('营业收入走实时快照，金额按新签+续费，退费单列；合�
 
 test('零金额合同也占一份合同，单均分母里单独数出来', () => {
   const reportId = newReport('经营看板-零金额.xlsx');
-  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 10000 });
+  addLivePerf(reportId, '学管乙', { student: '学生甲', renew: 10000 });
   // 赠送 / 未确认：合同额 0，但确实签了一份，单均合同额要按两份分摊
-  addLivePerf(reportId, '郑淼林', { student: '学生丁', renew: 0 });
+  addLivePerf(reportId, '学管乙', { student: '学生丁', renew: 0 });
 
   const revenue = getOperationsOverview(reportId).revenue;
 
@@ -239,7 +239,7 @@ test('没有实时快照时不回退 Excel 个人业绩表，source 标 none', (
       `
     INSERT INTO renewal_actual_perf
       (report_id, person, person_no, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
-    VALUES (?, '郑淼林', 'X49763', '续费合同', '学生甲', '初三', '一对一', 0, 8000, 8000, 2)
+    VALUES (?, '学管乙', 'X49763', '续费合同', '学生甲', '初三', '一对一', 0, 8000, 8000, 2)
   `,
     )
     .run(reportId);
@@ -268,7 +268,7 @@ function newReportOn(name: string, month: string, status = 'committed', userId =
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, ?, '', ?)
+    VALUES (?, NULL, 1, ?, '示例学习中心', ?, 0, 0, ?, '', ?)
   `,
     )
     .run(name, month, userId, status, '2026-12-0' + (Math.random() * 9 + 1).toFixed(0) + ' 10:00:00');

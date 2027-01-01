@@ -19,7 +19,7 @@ function newReport(): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES ('实时业绩测试.xlsx', NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
+    VALUES ('实时业绩测试.xlsx', NULL, 1, '2026-12', '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
   `,
     )
     .run(USER);
@@ -38,7 +38,7 @@ function insertLive(
       (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade,
        contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount,
        total_amount, bonus_type, source_row)
-    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, '初三',
+    VALUES (?, ?, '2026-12', ?, 'X1', '示例学习中心', '签约老师', '示例学习中心', ?, '初三',
        ?, ?, ?, ?, ?, 0, ?, ?, 'USER_USER', 2)
   `,
     )

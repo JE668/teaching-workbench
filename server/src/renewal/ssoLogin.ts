@@ -3,15 +3,21 @@ import { log } from '../utils/logger.js';
 import { DEFAULT_ORG_ID, saveSessionFromCookieArray, type BiCookie } from './biClient.js';
 import { saveBossSessionFromCookieArray } from './bossClient.js';
 import { saveTeachingSessionFromToken } from '../operations/teachingSync.js';
+import {
+  BI_BASE as PLATFORM_BI_BASE,
+  BOSS_BASE as PLATFORM_BOSS_BASE,
+  SSO_BASE as PLATFORM_LOGIN_BASE,
+  TEACHING_BASE as PLATFORM_TEACHING_BASE,
+} from '../config/platform.js';
 
 /**
- * 晓教育 SSO 账号登录 → 同时换出 BI 与 Boss 的会话。
+ * 统一 SSO 账号登录 → 同时换出 BI 与 Boss 的会话。
  *
  * 登录页本身是 Vue SPA：密码先用 RSA(PKCS#1 v1.5) 加密再 POST /v2/user/signin，
  * 拿到 SSO 侧 cookie 后分别走 oauth2 授权码换 BI 的 token、Boss 的 SPRING-SESSION-ID。
  * 这里不复刻浏览器行为，只复刻这三步网络调用，所以不依赖 Playwright。
  */
-const LOGIN_BASE = 'https://login.xiaojiaoyu100.com';
+const LOGIN_BASE = PLATFORM_LOGIN_BASE;
 /**
  * 复刻浏览器的请求头。SSO 前面挂着 openresty + 阿里云 WAF（acw_tc），
  * 少了 UA / Referer 时授权端点会安静地 200 回登录页，什么都不报，所以这几个头必须带。
@@ -23,9 +29,9 @@ const BROWSER_HEADERS: Record<string, string> = {
   'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
   Referer: LOGIN_BASE + '/index/user/',
 };
-const BI_BASE = 'https://bi.xiaojiaoyu100.com';
-const BOSS_BASE = 'https://xhboss.xiaojiaoyu100.com';
-const TEACHING_BASE = 'https://teaching.xiaojiaoyu100.com';
+const BI_BASE = PLATFORM_BI_BASE;
+const BOSS_BASE = PLATFORM_BOSS_BASE;
+const TEACHING_BASE = PLATFORM_TEACHING_BASE;
 
 /** 登录页里写死的 RSA 公钥（2048 位，JSEncrypt 语义 = PKCS#1 v1.5） */
 const SSO_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
@@ -462,7 +468,7 @@ async function exchangeBoss(jar: CookieJar, ownerId: number): Promise<ExchangeRe
 
 /**
  * SSO 会话 → 教学平台的 access-token。
- * 和 BI/Boss 一样走授权码，只是回调地址在 teaching.xiaojiaoyu100.com，
+ * 和 BI/Boss 一样走授权码，只是回调地址在教学平台域名下，
  * 返回的是 JSON { data: { 'access-token': '…' } }，存进当前账号自己的会话文件。
  */
 async function exchangeTeaching(jar: CookieJar, ownerId: number): Promise<ExchangeResult> {
@@ -686,7 +692,9 @@ async function finish(
     unauth && session
       ? 'SSO 没有认可这次登录（' +
         session.detail +
-        '）：可用「粘贴 SSO Cookie」应急——从浏览器 F12 复制 login.xiaojiaoyu100.com 的 Cookie，会话同样是这套链路换出来的。原始报错：'
+        '）：可用「粘贴 SSO Cookie」应急——从浏览器 F12 复制 ' +
+        new URL(LOGIN_BASE).hostname +
+        ' 的 Cookie，会话同样是这套链路换出来的。原始报错：'
       : '';
   log.info(
     { account, bi: bi.authorized, boss: boss.authorized, teaching: teaching.authorized, trace },
@@ -860,14 +868,17 @@ export async function ssoVerifyCode(
 }
 
 /**
- * 退路：如果人只想贴一次 Cookie，那就贴 SSO 的（login.xiaojiaoyu100.com），
+ * 退路：如果人只想贴一次 Cookie，那就贴 SSO 的（见 .env 的 SSO_BASE_URL），
  * 由这里换出 BI 与 Boss 两个会话——比贴两遍更省事，也顺带验证两条兑换链。
  */
 export async function ssoAdoptSsoCookie(cookie: string, ownerId = 1): Promise<SsoLoginResult> {
   const jar = new CookieJar();
   jar.seed(cookie);
   if (!jar.has('session_ac_ex_prd') && !jar.has('sessionac-prd')) {
-    return { ok: false, message: '这条 Cookie 里没有 SSO 会话，请从 login.xiaojiaoyu100.com 的请求头复制' };
+    return {
+      ok: false,
+      message: '这条 Cookie 里没有 SSO 会话，请从 ' + new URL(LOGIN_BASE).hostname + ' 的请求头复制',
+    };
   }
   stepLog = [];
   note(

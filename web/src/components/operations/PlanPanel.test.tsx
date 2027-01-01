@@ -23,8 +23,8 @@ const planBoard: OpsPlanBoard = {
     courseNum: 246,
     hours: 492,
     byManager: [
-      { key: '郑淼林', label: '郑淼林', students: 66, hours: 250 },
-      { key: '林碧桃', label: '林碧桃', students: 40, hours: 160 },
+      { key: '学管乙', label: '学管乙', students: 66, hours: 250 },
+      { key: '沈老师', label: '沈老师', students: 40, hours: 160 },
     ],
     bySubject: [
       { subject: '数学', students: 80, hours: 300 },
@@ -39,7 +39,7 @@ const planBoard: OpsPlanBoard = {
       studentId: 'A',
       studentName: '王建颖',
       grade: '初二',
-      manager: '郑淼林',
+      manager: '学管乙',
       school: '中山市三鑫学校',
       hours: 4,
       courseNum: 2,
@@ -52,7 +52,7 @@ const planBoard: OpsPlanBoard = {
       studentId: 'B',
       studentName: '陈思源',
       grade: '初三',
-      manager: '林家琪',
+      manager: '学管甲',
       school: '华辰实验',
       hours: 4,
       courseNum: 2,
@@ -65,7 +65,7 @@ const planBoard: OpsPlanBoard = {
       studentId: 'C',
       studentName: '唐语芊',
       grade: '高二',
-      manager: '何欣渝',
+      manager: '学管丙',
       school: '中山迪茵公学',
       hours: 2,
       courseNum: 1,
@@ -93,7 +93,7 @@ const planBoard: OpsPlanBoard = {
       studentId: 'E',
       studentName: '洪嘉琦',
       grade: '高一',
-      manager: '林碧桃',
+      manager: '沈老师',
       school: '小榄镇华侨中学',
       hours: 4,
       courseNum: 2,
@@ -107,7 +107,7 @@ const planBoard: OpsPlanBoard = {
       studentId: 'F',
       studentName: '卢俊澎',
       grade: '初三',
-      manager: '李厚旺',
+      manager: '卫老师',
       school: '中山纪念中学',
       hours: 2,
       courseNum: 1,
@@ -155,8 +155,8 @@ const planBoard: OpsPlanBoard = {
     ],
     byManager: [
       {
-        key: '郑淼林',
-        label: '郑淼林',
+        key: '学管乙',
+        label: '学管乙',
         courseNum: 130,
         students: 95,
         hours: 260,
@@ -166,8 +166,8 @@ const planBoard: OpsPlanBoard = {
         amount: 70000,
       },
       {
-        key: '林碧桃',
-        label: '林碧桃',
+        key: '沈老师',
+        label: '沈老师',
         courseNum: 100,
         students: 80,
         hours: 200,
@@ -179,8 +179,8 @@ const planBoard: OpsPlanBoard = {
     ],
     byTeacher: [
       {
-        key: '许迪麟',
-        label: '许迪麟',
+        key: '钱老师',
+        label: '钱老师',
         courseNum: 88,
         students: 60,
         hours: 176,
@@ -248,7 +248,7 @@ describe('PlanPanel', () => {
     expect(screen.getAllByText('按学管').length).toBeGreaterThan(0);
     expect(screen.queryByText('按产品')).toBeNull();
     expect(screen.getByText('66 人 · 250 h')).toBeInTheDocument();
-    expect(screen.getAllByText('郑淼林').length).toBeGreaterThan(1);
+    expect(screen.getAllByText('学管乙').length).toBeGreaterThan(1);
   });
 
   it('断档按四桶筛，课时用尽与有课时未排分开看', async () => {
@@ -345,7 +345,7 @@ describe('PlanPanel', () => {
     expect(screen.getByText('230 人')).toBeInTheDocument();
     expect(screen.getByText('17.01 万')).toBeInTheDocument();
     expect(screen.getByText('按老师')).toBeInTheDocument();
-    expect(screen.getByText('许迪麟')).toBeInTheDocument();
+    expect(screen.getByText('钱老师')).toBeInTheDocument();
   });
 
   it('同步按钮走 BI 并刷新，BI 会话过期时提示重新登录', async () => {

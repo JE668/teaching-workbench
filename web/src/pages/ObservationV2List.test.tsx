@@ -20,7 +20,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   topic: '分式方程',
   lessonType: 'new',
   observedAt: '2026-12-01',
-  campus: '小榄龙山学习中心',
+  campus: '示例学习中心',
   subjectGroup: '数学科组',
   overallGrade: 'good',
   status: 'draft',

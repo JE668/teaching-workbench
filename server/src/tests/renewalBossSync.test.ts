@@ -27,9 +27,9 @@ function json(payload: unknown, status = 200) {
 function bonusRow(name: string, renewAmount: number, productType = 'ONE_ON_ONE_COURSE') {
   return {
     bonusStaffId: 'USE000000104838_' + name + '(X103755)',
-    campusId: 'ORG0000000706_小榄龙山学习中心',
-    signStaffName: '黄汉浜',
-    signStaffOrganization: '小榄龙山学习中心',
+    campusId: 'DEMO_示例学习中心',
+    signStaffName: '签约老师',
+    signStaffOrganization: '示例学习中心',
     studentId: '学生' + name,
     gradeName: '初三',
     contractType: 'RE_CONTRACT',
@@ -57,7 +57,7 @@ function stubBoth(perfRows: unknown[], depositRows: unknown[], status = 200): vo
 
 function depositRow(amount: number, name = '张三', id = 'S001') {
   return {
-    createUserName: '郑淼林',
+    createUserName: '学管乙',
     purchaseOrderAmount: amount,
     purchaseOrderCreateTime: '2026-11-10 10:00:00',
     couponStatus: 0,
@@ -100,7 +100,7 @@ test('没有会话时返回 auth_expired 并留日志', async () => {
 test('正常同步写入实时业绩，重复同步不产生重复行', async () => {
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 202);
   try {
-    stub([bonusRow('郑淼林', 12000), bonusRow('林碧桃', 8000, 'SMALL_CLASS')]);
+    stub([bonusRow('学管乙', 12000), bonusRow('沈老师', 8000, 'SMALL_CLASS')]);
     const first = await runBossSync(202, { statMonth: '2026-12' });
     assert.equal(first.status, 'succeeded');
     assert.equal(first.perfRows, 2);
@@ -125,12 +125,12 @@ test('正常同步写入实时业绩，重复同步不产生重复行', async ()
 test('行数波动超过阈值时拒绝覆盖，旧数据保持不动', async () => {
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 203);
   try {
-    stub([bonusRow('郑淼林', 1000), bonusRow('林碧桃', 1000), bonusRow('何欣渝', 1000), bonusRow('李厚旺', 1000)]);
+    stub([bonusRow('学管乙', 1000), bonusRow('沈老师', 1000), bonusRow('学管丙', 1000), bonusRow('卫老师', 1000)]);
     const first = await runBossSync(203, { statMonth: '2026-12' });
     assert.equal(first.status, 'succeeded');
     const reportId = first.reportId!;
 
-    stub([bonusRow('郑淼林', 1000)]);
+    stub([bonusRow('学管乙', 1000)]);
     const second = await runBossSync(203, { statMonth: '2026-12' });
     assert.equal(second.status, 'failed');
     assert.match(second.message, /波动|拒绝覆盖/);
@@ -176,12 +176,12 @@ test('当月已有 Excel 报告时并入那份报告，且不改 row_count / upl
       .prepare(
         `
       INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-      VALUES ('手工上传.xlsx', NULL, 1024, '2026-12', '小榄龙山学习中心', 206, 99, 0, 'committed', 'excel', '2026-12-01 09:00:00')
+      VALUES ('手工上传.xlsx', NULL, 1024, '2026-12', '示例学习中心', 206, 99, 0, 'committed', 'excel', '2026-12-01 09:00:00')
     `,
       )
       .run();
     const excelId = Number(inserted.lastInsertRowid);
-    stub([bonusRow('郑淼林', 5000)]);
+    stub([bonusRow('学管乙', 5000)]);
     const result = await runBossSync(206, { statMonth: '2026-12' });
     assert.equal(result.status, 'succeeded');
     assert.equal(result.reportId, excelId);
@@ -201,7 +201,7 @@ test('当月已有 Excel 报告时并入那份报告，且不改 row_count / upl
 test('登录节流：刚同步过不再自动跑，超过 30 分钟才允许', async () => {
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 207);
   try {
-    stub([bonusRow('郑淼林', 1000)]);
+    stub([bonusRow('学管乙', 1000)]);
     await runBossSync(207, { statMonth: '2026-12' });
     assert.equal(shouldSyncBossOnLogin(207), false);
     renewalDb.prepare("UPDATE renewal_boss_sync SET fetched_at = '2026-01-01 00:00:00' WHERE uploaded_by = 207").run();
@@ -222,7 +222,7 @@ test('currentStatMonth 按北京时间取月，月末最后一小时不跨月', 
 test('预存券随业绩一起落库，重复同步替换不叠加，摘要能看到张数与金额', async () => {
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 208);
   try {
-    stubBoth([bonusRow('郑淼林', 12000)], [depositRow(500, '张三', 'S001'), depositRow(1000, '李四', 'S002')]);
+    stubBoth([bonusRow('学管乙', 12000)], [depositRow(500, '张三', 'S001'), depositRow(1000, '李四', 'S002')]);
     const first = await runBossSync(208, { statMonth: '2026-12' });
     assert.equal(first.status, 'succeeded');
     assert.equal(first.depositRows, 2);
@@ -306,7 +306,7 @@ test('预存券接口报错时整次同步失败，不静默留 0', async () => 
       if (String(url).includes('pageDepositOnlyOrder')) {
         return json({ resultCode: 1, resultMessage: '代金券查询异常' });
       }
-      return json({ resultCode: 0, records: 1, rows: [bonusRow('郑淼林', 1000)] });
+      return json({ resultCode: 0, records: 1, rows: [bonusRow('学管乙', 1000)] });
     };
     const result = await runBossSync(210, { statMonth: '2026-12' });
     assert.equal(result.status, 'failed');

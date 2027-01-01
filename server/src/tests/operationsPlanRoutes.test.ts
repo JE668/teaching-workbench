@@ -59,7 +59,7 @@ function planReport(name: string, owner = PLAN_USER): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')
+    VALUES (?, NULL, 1, '2026-12', '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')
   `,
     )
     .run(name, owner);
@@ -84,7 +84,7 @@ function planRows(dt: string): unknown[] {
         student_id: 'A',
         student_name: '王建颖',
         grade_name: '初二',
-        study_manager_name: '郑淼林',
+        study_manager_name: '学管乙',
         plan_subject_name: '数学',
         product_type_name: '1对1',
         ooo_student_status_name: '在读',
@@ -100,7 +100,7 @@ function planRows(dt: string): unknown[] {
         student_id: 'B',
         student_name: '陈思源',
         grade_name: '初三',
-        study_manager_name: '林家琪',
+        study_manager_name: '学管甲',
         plan_subject_name: '英语',
         product_type_name: '1对1',
         ooo_student_status_name: '在读',
@@ -115,7 +115,7 @@ function planRows(dt: string): unknown[] {
       student_id: 'C',
       student_name: '唐语芊',
       grade_name: '高二',
-      study_manager_name: '何欣渝',
+      study_manager_name: '学管丙',
       plan_subject_name: '物理',
       product_type_name: '1对多',
       otm_student_status_name: '在读',
@@ -167,7 +167,7 @@ beforeEach(() => {
           student_id: 'A',
           student_name: '王建颖',
           grade_name: '初二',
-          study_manager_name: '郑淼林',
+          study_manager_name: '学管乙',
           subject_name: '数学',
           subject_status_name: '在读',
           rest_hours: 0,
@@ -178,7 +178,7 @@ beforeEach(() => {
           student_id: 'B',
           student_name: '陈思源',
           grade_name: '初三',
-          study_manager_name: '林家琪',
+          study_manager_name: '学管甲',
           subject_name: '英语',
           subject_status_name: '在读',
           rest_hours: 3,
@@ -189,7 +189,7 @@ beforeEach(() => {
           student_id: 'C',
           student_name: '唐语芊',
           grade_name: '高二',
-          study_manager_name: '何欣渝',
+          study_manager_name: '学管丙',
           subject_name: '物理',
           subject_status_name: '在读',
           rest_hours: 40,
@@ -201,7 +201,7 @@ beforeEach(() => {
           student_id: 'D',
           student_name: '李伟豪',
           grade_name: '高一',
-          study_manager_name: '郑淼林',
+          study_manager_name: '学管乙',
           subject_name: '化学',
           subject_status_name: '结课',
           rest_hours: 5,
@@ -216,7 +216,7 @@ beforeEach(() => {
           src_student_id: 'A',
           student_name: '王建颖',
           grade_name: '初二',
-          staff_name: '郑淼林',
+          staff_name: '学管乙',
           school_name: '中山市三鑫学校',
           student_status_name: '在读',
           rest_quantity: 24,
@@ -226,7 +226,7 @@ beforeEach(() => {
           src_student_id: 'B',
           student_name: '陈思源',
           grade_name: '初三',
-          staff_name: '林家琪',
+          staff_name: '学管甲',
           school_name: '华辰实验',
           student_status_name: '在读',
           rest_quantity: 3,
@@ -239,7 +239,7 @@ beforeEach(() => {
           student_id: 'A',
           student_name: '王建颖',
           subject_name: '数学',
-          teacher_name: '许迪麟',
+          teacher_name: '钱老师',
           consume_hours: 4,
           real_consume_amount: 800,
           month_name: beijingMonthLabel(),
@@ -248,7 +248,7 @@ beforeEach(() => {
           student_id: 'B',
           student_name: '陈思源',
           subject_name: '英语',
-          teacher_name: '许迪麟',
+          teacher_name: '钱老师',
           consume_hours: 2,
           real_consume_amount: 400,
           month_name: beijingMonthLabel(),
@@ -302,7 +302,7 @@ test('POST /plan/sync 一趟拉齐排课 + 余额 + 在册 + 本月辅导，再 
   assert.equal(body.plan.consume.courseNum, 2);
   assert.equal(body.plan.consume.hours, 6);
   assert.equal(body.plan.consume.amount, 1200);
-  assert.equal(body.plan.consume.byTeacher[0].label, '许迪麟', '老师维度来自报表原始列');
+  assert.equal(body.plan.consume.byTeacher[0].label, '钱老师', '老师维度来自报表原始列');
   assert.equal(body.plan.consume.byTeacher[0].courseNum, 2);
   assert.equal(body.plan.consume.bySubject.length, 2, '数学、英语各一行');
   assert.equal(body.plan.consume.byManager[0].courseNum, 2);
@@ -412,7 +412,7 @@ test('GET /plan/consume 按组下钻：all 给整月，group+key 只给这一组
       '/api/operations/plan/consume?reportId=' +
       reportId +
       '&group=teacher&key=' +
-      encodeURIComponent('许迪麟'),
+      encodeURIComponent('钱老师'),
   );
   const teacherBody = (await teacher.json()) as any;
   assert.equal(teacherBody.rows.length, 2);

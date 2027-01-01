@@ -43,8 +43,8 @@ test('逐节课次：课程 ID / 日期 / 产品类型 都落到行上', async (
       'C1',
       new Date(Date.UTC(2026, 10, 3)),
       '18:00-20:00',
-      '郑淼林',
-      '许迪麟',
+      '学管乙',
+      '钱老师',
       'X79916',
       '学生甲',
       'STU001',
@@ -64,8 +64,8 @@ test('逐节课次：课程 ID / 日期 / 产品类型 都落到行上', async (
       'C2',
       new Date(Date.UTC(2026, 10, 4)),
       '18:00-19:30',
-      '林碧桃',
-      '麦锦聪',
+      '沈老师',
+      '周老师',
       'X129208',
       '学生乙',
       'STU002',
@@ -89,7 +89,7 @@ test('逐节课次：课程 ID / 日期 / 产品类型 都落到行上', async (
   assert.equal(rows[0].lessonMonth, '2026-11', '没有扣费时间时退回上课日期归月');
   assert.equal(rows[0].productType, '1对1');
   assert.equal(rows[0].studentId, 'STU001');
-  assert.equal(rows[0].teacher, '许迪麟');
+  assert.equal(rows[0].teacher, '钱老师');
   assert.equal(rows[0].scheduledHours, 2);
   assert.equal(rows[0].actualHours, 2);
   assert.equal(rows[1].productType, '1对多');
@@ -102,8 +102,8 @@ test('扣费时间跨月时按扣费时间归月，上课日期仍保留原值',
       'C3',
       '2026-11-30',
       '18:00-20:00',
-      '郑淼林',
-      '许迪麟',
+      '学管乙',
+      '钱老师',
       null,
       '学生丙',
       'STU003',
@@ -134,8 +134,8 @@ test('整行空白占位不计成一节课', async () => {
       'C4',
       '2026-11-05',
       null,
-      '郑淼林',
-      '许迪麟',
+      '学管乙',
+      '钱老师',
       null,
       '学生丁',
       'STU004',

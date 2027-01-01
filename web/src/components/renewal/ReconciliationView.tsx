@@ -23,7 +23,7 @@ import {
  */
 
 const CNY = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 });
-// 「业绩人员」带工号（林碧桃(X138492)），差额行里的归人可能只有姓名；比较前统一去掉尾部括注。
+// 「业绩人员」带工号（沈老师(X138492)），差额行里的归人可能只有姓名；比较前统一去掉尾部括注。
 function barePerson(value: string | null | undefined): string {
   const text = (value ?? '').replace(/[（(][^）)]*[)）]\s*$/, '').trim();
   return text || '未记录';

@@ -28,7 +28,7 @@ test('列名按 struct 映射：学生/状态/发生日期/科组/学管/老师'
     between_date: '2026-12-01~2026-12-31',
     area_name: '广东',
     branch_name: '中山',
-    campus_name: '小榄龙山',
+    campus_name: '示例学习中心',
     product_type_name: '1对1',
     subject_group_name: '数学组',
     subject_name: '数学',
@@ -50,7 +50,7 @@ test('列名按 struct 映射：学生/状态/发生日期/科组/学管/老师'
   assert.equal(row.productType, '1对1');
   assert.equal(row.manager, '郑老师');
   assert.equal(row.teacher, '王老师');
-  assert.equal(row.campus, '小榄龙山');
+  assert.equal(row.campus, '示例学习中心');
 });
 
 test('发生日期容错：20261205 / 2026/12/05 / 带时间戳都归一成 YYYY-MM-DD', () => {

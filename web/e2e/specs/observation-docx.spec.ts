@@ -3,7 +3,7 @@ import { loginViaApi, getToken } from './helpers';
 
 /**
  * 听评课三种导出的文件名，统一为：星火个性化教学听评课表 日期 被听课老师
- * 例如：星火个性化教学听评课表 10.17 周江凌.docx / .txt / .png
+ * 例如：星火个性化教学听评课表 10.17 李老师.docx / .txt / .png
  *
  * 第三段是**被听课老师**的姓名，不是评课人签名（签名只写进 Word 正文表末的
  * 「评课人签名：」后面），也不是课题。历史上有过两种偏差：docx 取的是签名，
@@ -16,7 +16,7 @@ import { loginViaApi, getToken } from './helpers';
  * 代理，用例里等「已生成」提示再点下载会撞上一个窗口期（点早了 400）。用例关心
  * 的是文件名，不是流式时序。
  */
-const NAME = '星火个性化教学听评课表 10.17 周江凌';
+const NAME = '星火个性化教学听评课表 10.17 李老师';
 
 test.describe('听评课导出文件名', () => {
   test('Word / 文本 / 图片卡片 都用「星火个性化教学听评课表 日期 被听课老师」', async ({ page }) => {
@@ -24,7 +24,7 @@ test.describe('听评课导出文件名', () => {
     const token = await getToken(page);
     const auth = { Authorization: 'Bearer ' + token };
 
-    const t = await page.request.post('/api/teachers', { headers: auth, data: { name: '周江凌' } });
+    const t = await page.request.post('/api/teachers', { headers: auth, data: { name: '李老师' } });
     expect(t.status(), await t.text()).toBe(200);
     const teacherId = (await t.json()).teacher.id;
 

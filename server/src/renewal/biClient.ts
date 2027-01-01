@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
+import { BI_BASE as PLATFORM_BI_BASE, DEFAULT_ORG_ID as PLATFORM_ORG_ID } from '../config/platform.js';
 import { archiveSourceRows, scopeOfSelect } from '../operations/sourceArchive.js';
 import { log } from '../utils/logger.js';
 import { userSessionFile } from '../utils/userSessionPaths.js';
 
 /**
- * 晓教育 BI（bi.xiaojiaoyu100.com）只读客户端。
+ * 数据平台 BI 只读客户端。
  *
  * 边界：BI 只在「同步」时被调用，看板永远读本地 SQLite。
  * 这样 BI 的 SSO 会话过期只影响下一次同步，不会让看板白屏 ——
@@ -20,10 +21,10 @@ import { userSessionFile } from '../utils/userSessionPaths.js';
  *  - size 上限实际可用 5000，BI 自己的「导出」就是前端把 size 改成 5000 再拼 xlsx
  */
 
-export const BI_BASE = 'https://bi.xiaojiaoyu100.com/api/v2.0';
+export const BI_BASE = PLATFORM_BI_BASE + '/api/v2.0';
 
-/** 本账号所属组织：小榄龙山学习中心。换校区时改这里或走 session 文件里的 orgId。 */
-export const DEFAULT_ORG_ID = 'ORG0000000706';
+/** 本账号所属组织（.env 的 CAMPUS_ID，默认中性占位）。换校区时改这里或走 session 文件里的 orgId。 */
+export const DEFAULT_ORG_ID = PLATFORM_ORG_ID;
 
 /** 旧版本单账号时代的全局会话文件；只用于迁移给管理员，运行时不再读写它。 */
 export const LEGACY_BI_SESSION_FILE = path.join(env.DATA_DIR, 'bi-session.json');

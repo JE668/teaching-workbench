@@ -45,7 +45,7 @@ const RECORD = {
   grade: '初二',
   subject: '数学',
   subjectGroup: '数学科组',
-  campus: '小榄龙山学习中心',
+  campus: '示例学习中心',
   studentName: '基础中等',
   classNotes: '导入用错题切入。',
   overallGrade: 'good',
@@ -86,10 +86,10 @@ beforeEach(() => {
 });
 
 describe('ObservationV2Edit：评分表即事实源', () => {
-  it('新建页校区默认「小榄龙山学习中心」，8 个板块全部列出并显示满分', async () => {
+  it('新建页校区默认「示例学习中心」，8 个板块全部列出并显示满分', async () => {
     renderNew();
     await screen.findByText('评分表');
-    expect((screen.getByDisplayValue('小榄龙山学习中心') as HTMLInputElement).value).toBe('小榄龙山学习中心');
+    expect((screen.getByDisplayValue('示例学习中心') as HTMLInputElement).value).toBe('示例学习中心');
     for (const label of [
       '课堂导入',
       '指导建构 · 知识精讲',
@@ -143,7 +143,7 @@ describe('ObservationV2Edit：评分表即事实源', () => {
     const [url, body] = post.mock.calls[0] as [string, any];
     expect(url).toBe('/observations');
     expect(body.formVersion).toBe('v2');
-    expect(body.campus).toBe('小榄龙山学习中心');
+    expect(body.campus).toBe('示例学习中心');
     expect(body.scoreItems[1].score).toBe(33);
     expect(body.scoreItems[2].score).toBeNull();
     await waitFor(() =>

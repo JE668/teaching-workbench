@@ -17,11 +17,18 @@ services:
       # 容器以非 root 运行：HOME 默认不可写，pandas/openpyxl 建临时目录会报错
       - HOME=/tmp
       - JWT_SECRET=${JWT_SECRET}
-      # 用 :- 让 .env 缺省时不告警；空值由 data_tool.py 回落内置校区（小榄龙山/中山分公司）
+      # 用 :- 让 .env 缺省时不告警；空值由 data_tool.py 回落示例占位校区
       - BRANCH_ID=${BRANCH_ID:-}
       - BRANCH_NAME=${BRANCH_NAME:-}
       - CAMPUS_ID=${CAMPUS_ID:-}
       - CAMPUS_NAME=${CAMPUS_NAME:-}
+      - SSO_BASE_URL=${SSO_BASE_URL:-}
+      - BI_BASE_URL=${BI_BASE_URL:-}
+      - BOSS_BASE_URL=${BOSS_BASE_URL:-}
+      - TEACHING_BASE_URL=${TEACHING_BASE_URL:-}
+      - DEPT_MATH_ID=${DEPT_MATH_ID:-}
+      - DEPT_SCIENCE_ID=${DEPT_SCIENCE_ID:-}
+      - DEPT_ARTS_ID=${DEPT_ARTS_ID:-}
       - PAGE_SIZE=50
       - MAX_PAGES=200
       - RETRY_TIMES=3
@@ -123,6 +130,23 @@ services:
       - KINGSOFT_DOCS_TOKEN=${KINGSOFT_DOCS_TOKEN:-}
       # 可选：覆盖容器内 kdocs-cli 路径（默认 /usr/local/bin/kdocs-cli）。
       - KDOCS_CLI_PATH=${KDOCS_CLI_PATH:-}
+      # 可选：金山文档课表的 fileId / 文档链接（留空则同步前需在页面里保存课表配置）。
+      - WINTER_FILE_ID=${WINTER_FILE_ID:-}
+      - WINTER_DOC_URL=${WINTER_DOC_URL:-}
+      # 分公司 / 校区标识与名称（后端用于同步、报表与默认校区）。
+      - BRANCH_ID=${BRANCH_ID:-}
+      - BRANCH_NAME=${BRANCH_NAME:-}
+      - CAMPUS_ID=${CAMPUS_ID:-}
+      - CAMPUS_NAME=${CAMPUS_NAME:-}
+      # 第三方平台地址（SSO / BI / BOSS / 教学平台，必须 https）。
+      - SSO_BASE_URL=${SSO_BASE_URL:-}
+      - BI_BASE_URL=${BI_BASE_URL:-}
+      - BOSS_BASE_URL=${BOSS_BASE_URL:-}
+      - TEACHING_BASE_URL=${TEACHING_BASE_URL:-}
+      # 科组维度 ID。
+      - DEPT_MATH_ID=${DEPT_MATH_ID:-}
+      - DEPT_SCIENCE_ID=${DEPT_SCIENCE_ID:-}
+      - DEPT_ARTS_ID=${DEPT_ARTS_ID:-}
       - TEACHING_DATA_SERVICE_URL=http://teaching-workbench-teaching-data:5931
       - VOLUNTEER_SERVICE_URL=http://teaching-workbench-volunteer-info:5932
     user: "${PUID:-1001}:${PGID:-1001}"

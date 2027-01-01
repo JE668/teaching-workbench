@@ -1,8 +1,20 @@
 import type { Campus } from './types.js';
+import {
+  DEFAULT_BRANCH_ID as PLATFORM_BRANCH_ID,
+  DEFAULT_BRANCH_NAME as PLATFORM_BRANCH_NAME,
+  DEFAULT_CAMPUS_NAME as PLATFORM_CAMPUS_NAME,
+  DEFAULT_ORG_ID as PLATFORM_ORG_ID,
+  DEPT_ARTS_ID as PLATFORM_ARTS_ID,
+  DEPT_MATH_ID as PLATFORM_MATH_ID,
+  DEPT_SCIENCE_ID as PLATFORM_SCIENCE_ID,
+  SSO_BASE as PLATFORM_SSO_BASE,
+  TEACHING_BASE as PLATFORM_TEACHING_BASE,
+} from '../../config/platform.js';
 
-export const SSO_BASE = 'https://login.xiaojiaoyu100.com';
-export const TEACHING_BASE = 'https://teaching.xiaojiaoyu100.com';
-export const ALLOWED_HOSTS = new Set(['login.xiaojiaoyu100.com', 'teaching.xiaojiaoyu100.com']);
+export const SSO_BASE = PLATFORM_SSO_BASE;
+export const TEACHING_BASE = PLATFORM_TEACHING_BASE;
+/** 允许发起外部请求的 host：由 SSO_BASE_URL / TEACHING_BASE_URL 派生，部署方自行配置。 */
+export const ALLOWED_HOSTS = new Set([new URL(SSO_BASE).hostname, new URL(TEACHING_BASE).hostname]);
 
 export const SSO_SIGNIN = SSO_BASE + '/v2/user/signin';
 export const SSO_2STEP_SEND = {
@@ -23,16 +35,16 @@ export const URL_CONFIG = {
 } as const;
 
 export const DEPARTMENTS = {
-  math: { name: '数学组', id: 'DAT0000000436' },
-  science: { name: '理综组', id: 'DAT0000000440' },
-  arts: { name: '文科组', id: 'DAT0000000443' },
+  math: { name: '数学组', id: PLATFORM_MATH_ID },
+  science: { name: '理综组', id: PLATFORM_SCIENCE_ID },
+  arts: { name: '文科组', id: PLATFORM_ARTS_ID },
 } as const;
 
 export const DEFAULT_CAMPUS: Campus = {
-  branchId: process.env.BRANCH_ID || 'ff808081482d0c3801482d2a301a0003',
-  branchName: process.env.BRANCH_NAME || '中山分公司',
-  campusId: process.env.CAMPUS_ID || 'ORG0000000706',
-  campusName: process.env.CAMPUS_NAME || '小榄龙山学习中心',
+  branchId: PLATFORM_BRANCH_ID,
+  branchName: PLATFORM_BRANCH_NAME,
+  campusId: PLATFORM_ORG_ID,
+  campusName: PLATFORM_CAMPUS_NAME,
 };
 
 export const PAGE_SIZE = 50;

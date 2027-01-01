@@ -120,7 +120,7 @@ function splitIds(value: unknown): string[] {
     .filter(Boolean);
 }
 
-/** 「郑淼林(X49763)」→「郑淼林」：业绩表只有这个写法，和学管名对齐只能取括号前 */
+/** 「学管乙(X49763)」→「学管乙」：业绩表只有这个写法，和学管名对齐只能取括号前 */
 function personName(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.replace(/[（(].*$/, '').trim();

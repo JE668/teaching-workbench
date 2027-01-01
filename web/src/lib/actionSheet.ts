@@ -108,7 +108,7 @@ export function buildActionSheet(input: {
   items: ActionListItem[];
   /** 今日聚焦计划：给了就在最前面加一块「今日聚焦总表」，按当前范围收人 */
   focus?: ActionFocusPlan;
-  /** 例如「学管 郑淼林」「只看未催」 */
+  /** 例如「学管 学管乙」「只看未催」 */
   filterText?: string;
   /** 今日聚焦配额说明，例如「每人 5 条」；全量名单时留空 */
   focusText?: string;

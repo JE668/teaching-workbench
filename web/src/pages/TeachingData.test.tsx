@@ -13,7 +13,7 @@ const getMock = api.get as Mock;
 const requestMock = api.request as Mock;
 const downloadMock = api.downloadFile as Mock;
 const CONFIG = {
-  campus: { branchId: 'BR001', branchName: '中山分公司', campusId: 'CP001', campusName: '小榄龙山学习中心' },
+  campus: { branchId: 'BR001', branchName: '示例分公司', campusId: 'CP001', campusName: '示例学习中心' },
   pageSize: 50,
   maxPages: 200,
   retryTimes: 3,
@@ -79,7 +79,7 @@ describe('TeachingData', () => {
     expect(options.timeoutMs).toBe(300000);
     expect(payload.token).toBe('');
     expect(payload.modelType).toBe('feedback');
-    expect(payload.branchName).toBe('中山分公司');
+    expect(payload.branchName).toBe('示例分公司');
     expect(payload.courseTags).toEqual([]);
   });
 

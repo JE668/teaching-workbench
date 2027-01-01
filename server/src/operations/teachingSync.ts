@@ -1,6 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
+import {
+  DEFAULT_BRANCH_ID as PLATFORM_BRANCH_ID,
+  DEFAULT_BRANCH_NAME as PLATFORM_BRANCH_NAME,
+  DEFAULT_CAMPUS_NAME as PLATFORM_CAMPUS_NAME,
+  DEFAULT_ORG_ID as PLATFORM_ORG_ID,
+  TEACHING_BASE as PLATFORM_TEACHING_BASE,
+} from '../config/platform.js';
 import { log } from '../utils/logger.js';
 import { renewalDb } from '../renewal/db.js';
 import { writeFacts, type MetricFactDraft } from './metricSync.js';
@@ -8,7 +15,7 @@ import { recordTeachingBatch } from '../services/teachingData/persist.js';
 import { userSessionFile } from '../utils/userSessionPaths.js';
 
 /**
- * 教学平台（teaching.xiaojiaoyu100.com）四张服务报表只读客户端。
+ * 教学平台（见 .env 的 TEACHING_BASE_URL）四张服务报表只读客户端。
  *
  * 为什么不走 microservices/teaching-data-tool：那个 Flask 服务要账号密码 + 短信二次验证，
  * 而这里只需要用户已登录浏览器的 access-token（请求头同名，36 字符），一次粘贴长期复用；
@@ -24,14 +31,14 @@ import { userSessionFile } from '../utils/userSessionPaths.js';
  * pageSize 200 可用（默认 10，会在几百页上磨掉几分钟）。
  */
 
-export const TEACHING_BASE = 'https://teaching.xiaojiaoyu100.com';
+export const TEACHING_BASE = PLATFORM_TEACHING_BASE;
 
-/** 小榄龙山学习中心：换校区改这两个常量，或改会话文件里的 orgId。 */
-export const DEFAULT_TEACHING_ORG = 'ORG0000000706';
+/** 学习中心：.env 的 CAMPUS_ID/CAMPUS_NAME/BRANCH_ID/BRANCH_NAME 可覆盖，默认中性占位。 */
+export const DEFAULT_TEACHING_ORG = PLATFORM_ORG_ID;
 export const DEFAULT_TEACHING_BRANCH = {
-  id: 'ff808081482d0c3801482d2a301a0003',
-  name: '中山分公司',
-  campus: '小榄龙山学习中心',
+  id: PLATFORM_BRANCH_ID,
+  name: PLATFORM_BRANCH_NAME,
+  campus: PLATFORM_CAMPUS_NAME,
 };
 
 /** 旧版本单账号时代的全局 token 文件；只用于迁移给管理员，运行时不再读写它。 */

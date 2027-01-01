@@ -210,9 +210,9 @@ test('周度覆盖按周备份科组归档：回滚恢复旧科组、撤销新�
   };
   const targetWeek = settledWeekOf('2026-11-30').weekId;
   const otherWeek = settledWeekOf('2026-11-23').weekId;
-  seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DAT0000000436', '数学组', 1.7);
-  seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DAT0000000440', '理综组', 1.9);
-  seedArchive(otherWeek, '2026-11-23', '2026-11-29', 'DAT0000000436', '数学组', 1.5);
+  seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DEPT_MATH', '数学组', 1.7);
+  seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DEPT_SCIENCE', '理综组', 1.9);
+  seedArchive(otherWeek, '2026-11-23', '2026-11-29', 'DEPT_MATH', '数学组', 1.5);
   const replace: SyncTaskExecutor = async (task) => {
     assert.equal(task.period, '2026-11-30');
     renewalDb
@@ -273,7 +273,7 @@ test('周度覆盖备份与回滚只作用于当前账号的归档，不计入�
         '2026-11-30 ~ 2026-12-06',
         '2026-11-30',
         '2026-12-06',
-        'DAT0000000436',
+        'DEPT_MATH',
         groupName,
         JSON.stringify([{ subject_avg_count: avg }]),
       );

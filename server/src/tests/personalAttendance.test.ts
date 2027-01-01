@@ -16,7 +16,7 @@ const USER = 7801;
 const OTHER = 7802;
 const MONTH = '2026-12';
 const AS_OF = '2026-12-21';
-const session = { orgId: 'ORG0000000706' } as BiSession;
+const session = { orgId: 'ORG_DEMO' } as BiSession;
 const now = new Date('2026-12-21T00:00:00.000Z');
 type Raw = Record<string, unknown>;
 function raw(
@@ -39,7 +39,7 @@ function raw(
     product_type_name: '1对1',
     teacher_name: '老师甲',
     teacher_no: 'T1',
-    stumgr_name: '学管甲',
+    stumgr_name: '学管乙',
     stumgr_no: 'M1',
     attend_status: attended ? '按时考勤' : '未考勤未逾期',
     exception_name: '否',
@@ -60,7 +60,7 @@ rows.push(raw('bad-date', '09:00 - 11:00', 'SX', '数学'));
 // 回归：BI 只在携带页面「查看」默认排序时返回数据；传 course_date 或省略 orderBy 会报 student_name cannot be resolved。
 const fetcher = async (_session: BiSession, _code: string, select: Record<string, unknown>, orderBy?: object[]) => {
   calls += 1;
-  assert.deepEqual(select, { period_type: ['M'], dt: ['20261201$$20261231'], org_id: ['ORG0000000706'] });
+  assert.deepEqual(select, { period_type: ['M'], dt: ['20261201$$20261231'], org_id: ['ORG_DEMO'] });
   assert.deepEqual(orderBy, attendanceOrderBy());
   assert.deepEqual(orderBy, [
     { key: 'date_name', asc: false },
@@ -210,7 +210,7 @@ test('待处理课次按紧迫度排序：只列基准日及以前的未结课�
       name,
       '数学',
       '老师甲',
-      '学管甲',
+      '学管乙',
       opts.teacher === undefined ? '2026-12-10 10:00:00' : opts.teacher,
       opts.manager === undefined ? '2026-12-10 10:10:00' : opts.manager,
       opts.paid ?? null,
@@ -254,7 +254,7 @@ test('待处理课次按紧迫度排序：只列基准日及以前的未结课�
       manager: pending[0].managerName,
       subject: pending[0].subject,
     },
-    { date: '2026-12-07', time: '09:00 - 11:00', hours: 2, teacher: '老师甲', manager: '学管甲', subject: '数学' },
+    { date: '2026-12-07', time: '09:00 - 11:00', hours: 2, teacher: '老师甲', manager: '学管乙', subject: '数学' },
   );
 });
 
@@ -281,7 +281,7 @@ test('停课预警优先用逐节考勤的已扣费日，旧课次更晚时按�
   );
   renewalDb
     .prepare(
-      "INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, manager_no, subject, subject_status, course_product, remaining_hours, change_date) VALUES (?, '2026-12-18', 'ATT-STOP-1', '停课学生', '高一', '学管甲', 'M1', '数学', '在读', '1对1', 8, '20261101')",
+      "INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, manager_no, subject, subject_status, course_product, remaining_hours, change_date) VALUES (?, '2026-12-18', 'ATT-STOP-1', '停课学生', '高一', '学管乙', 'M1', '数学', '在读', '1对1', 8, '20261101')",
     )
     .run(reportId);
   renewalDb

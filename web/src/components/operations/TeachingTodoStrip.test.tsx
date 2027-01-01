@@ -35,11 +35,11 @@ const BOARD: OpsTeachingServiceBoard = {
     byModel: [],
     truncated: false,
     items: [
-      item({ model: 'feedback', label: '课堂反馈', teacher: '许迪麟', missing: 2, date: '2026-12-16' }),
+      item({ model: 'feedback', label: '课堂反馈', teacher: '钱老师', missing: 2, date: '2026-12-16' }),
       item({
         model: 'feedback',
         label: '课堂反馈',
-        teacher: '郑裕玲',
+        teacher: '吴老师',
         missing: 6,
         date: '2026-12-17',
         student: '李四',
@@ -47,7 +47,7 @@ const BOARD: OpsTeachingServiceBoard = {
       item({
         model: 'feedback',
         label: '课堂反馈',
-        teacher: '许迪麟',
+        teacher: '钱老师',
         missing: 1,
         date: '2026-12-03',
         student: '王五',
@@ -55,7 +55,7 @@ const BOARD: OpsTeachingServiceBoard = {
       item({
         model: 'evaluate_analysis',
         label: '阶段测试',
-        teacher: '许迪麟',
+        teacher: '钱老师',
         missing: 7,
         date: '—',
         student: '赵六',
@@ -63,7 +63,7 @@ const BOARD: OpsTeachingServiceBoard = {
       item({
         model: 'tutorplan',
         label: '个辅方案',
-        teacher: '郑裕玲',
+        teacher: '吴老师',
         missing: 1,
         date: '2026-12-08',
         student: '孙七',
@@ -87,11 +87,11 @@ describe('TeachingTodoStrip 我的教学服务待办', () => {
     expect(within(feedback).getByText('3')).toBeInTheDocument();
     expect(within(feedback).getByText(/上周 2 条 · 2 位老师/)).toBeInTheDocument();
     // 欠得最多的两位老师是可点的：点谁就只看谁在这个模块欠的
-    expect(within(feedback).getByRole('button', { name: '只看课堂反馈里 郑裕玲 的未完成' })).toHaveTextContent(
-      '郑裕玲 6',
+    expect(within(feedback).getByRole('button', { name: '只看课堂反馈里 吴老师 的未完成' })).toHaveTextContent(
+      '吴老师 6',
     );
-    expect(within(feedback).getByRole('button', { name: '只看课堂反馈里 许迪麟 的未完成' })).toHaveTextContent(
-      '许迪麟 2',
+    expect(within(feedback).getByRole('button', { name: '只看课堂反馈里 钱老师 的未完成' })).toHaveTextContent(
+      '钱老师 2',
     );
 
     // 阶段测试没有课程日期：直接说明按整月口径，不假装知道是哪一周的
@@ -117,12 +117,12 @@ describe('TeachingTodoStrip 我的教学服务待办', () => {
     const onPick = vi.fn();
     const onPickTeacher = vi.fn();
     renderStrip(onPick, onPickTeacher);
-    await userEvent.click(screen.getByRole('button', { name: '只看课堂反馈里 郑裕玲 的未完成' }));
-    expect(onPickTeacher).toHaveBeenCalledWith('feedback', 'lastweek', '郑裕玲');
+    await userEvent.click(screen.getByRole('button', { name: '只看课堂反馈里 吴老师 的未完成' }));
+    expect(onPickTeacher).toHaveBeenCalledWith('feedback', 'lastweek', '吴老师');
     expect(onPick).not.toHaveBeenCalled();
     // 没有课程日期的模块按整月口径交下去
-    await userEvent.click(screen.getByRole('button', { name: '只看阶段测试里 许迪麟 的未完成' }));
-    expect(onPickTeacher).toHaveBeenLastCalledWith('evaluate_analysis', 'all', '许迪麟');
+    await userEvent.click(screen.getByRole('button', { name: '只看阶段测试里 钱老师 的未完成' }));
+    expect(onPickTeacher).toHaveBeenLastCalledWith('evaluate_analysis', 'all', '钱老师');
   });
 
   it('整月条数按看板汇总算，明细只给几行也不缩水；没汇总时退回明细', () => {

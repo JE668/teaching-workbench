@@ -35,8 +35,8 @@ const consume: OpsPlanConsume = {
   teacherHoursPendingCourses: 18,
   amount: 170086.92,
   bySubject: [bucket('数学', 120, 98, 240, 62000), bucket('英语', 90, 70, 180, 48000)],
-  byManager: [bucket('郑淼林', 130, 95, 260, 70000), bucket('林碧桃', 100, 80, 200, 52000)],
-  byTeacher: [bucket('许迪麟', 88, 60, 176, 46000), bucket('何嘉慧', 66, 48, 132, 34000)],
+  byManager: [bucket('学管乙', 130, 95, 260, 70000), bucket('沈老师', 100, 80, 200, 52000)],
+  byTeacher: [bucket('钱老师', 88, 60, 176, 46000), bucket('何嘉慧', 66, 48, 132, 34000)],
   fetchedAt: '2026-12-09T02:00:00.000Z',
 };
 
@@ -48,9 +48,9 @@ const rowsMock = vi.fn(async (_id: number, _group: string, _key?: string | null)
       studentName: '王建颖',
       school: '中山市三鑫学校',
       subject: '数学',
-      teacher: '许迪麟',
+      teacher: '钱老师',
       teacherNo: 'T1',
-      manager: '郑淼林',
+      manager: '学管乙',
       hours: 4,
       teacherHours: 2,
       amount: 800,
@@ -60,9 +60,9 @@ const rowsMock = vi.fn(async (_id: number, _group: string, _key?: string | null)
       studentName: '陈思源',
       school: null,
       subject: '英语',
-      teacher: '许迪麟',
+      teacher: '钱老师',
       teacherNo: 'T1',
-      manager: '林碧桃',
+      manager: '沈老师',
       hours: 2,
       teacherHours: 2,
       amount: 400,
@@ -85,8 +85,8 @@ describe('ConsumeBlock', () => {
     expect(screen.getByText('按老师')).toBeInTheDocument();
     expect(screen.getByText('按学管')).toBeInTheDocument();
     expect(screen.getByText('按科目')).toBeInTheDocument();
-    expect(screen.getByText('许迪麟')).toBeInTheDocument();
-    expect(screen.getByText('郑淼林')).toBeInTheDocument();
+    expect(screen.getByText('钱老师')).toBeInTheDocument();
+    expect(screen.getByText('学管乙')).toBeInTheDocument();
     expect(screen.getByText('310 科次')).toBeInTheDocument();
     expect(screen.getByText('230 人')).toBeInTheDocument();
     expect(screen.getByText('17.01 万')).toBeInTheDocument();
@@ -127,10 +127,10 @@ describe('ConsumeBlock', () => {
 
   it('点老师行按这一组拉明细，带学校与课消金额', async () => {
     renderWithProviders(<ConsumeBlock reportId={4} consume={consume} />);
-    fireEvent.click(screen.getByText('许迪麟'));
-    await waitFor(() => expect(rowsMock).toHaveBeenCalledWith(4, 'teacher', '许迪麟'));
+    fireEvent.click(screen.getByText('钱老师'));
+    await waitFor(() => expect(rowsMock).toHaveBeenCalledWith(4, 'teacher', '钱老师'));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveAttribute('aria-label', '老师 · 许迪麟（2026-12）');
+    expect(dialog).toHaveAttribute('aria-label', '老师 · 钱老师（2026-12）');
     // 弹窗必须挂到 body：留在内容区里会被侧栏的 z-30 压住，最左边一列（学生）整列看不见
     expect(dialog.parentElement).toBe(document.body);
     expect(screen.getByText('王建颖')).toBeInTheDocument();

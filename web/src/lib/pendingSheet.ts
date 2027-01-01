@@ -57,7 +57,7 @@ export function buildPendingSheet(input: {
   month: string | null;
   /** 例如「上周」「全部日期」，为空就不写 */
   scopeText?: string;
-  /** 页面上已经筛过的范围说明，例如「只看 郑裕玲」 */
+  /** 页面上已经筛过的范围说明，例如「只看 吴老师」 */
   filterText?: string;
   generatedAt?: string;
   rowLimit?: number;

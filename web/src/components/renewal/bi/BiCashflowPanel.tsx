@@ -56,7 +56,7 @@ export interface CashSummary {
 /**
  * 续生率只有一个口径：续生率-学生明细（一人一行，renewed 是该生的整生续费标志）。
  * 业绩表（manager_perf）里的 renewed/tutored 是学管自报的带生量，和这张学生表对不上
- * （李文梅 5/8 对 7/10、李厚旺 8/28 对 13/28），同一屏放两个数会让人拿它去考核。
+ * （学管丁 5/8 对 7/10、卫老师 8/28 对 13/28），同一屏放两个数会让人拿它去考核。
  * 所以明细表按学生表聚合，业绩表那两个数只留作悬停对照。
  */
 export function buildCashSummary(data: BiOverview, students: RateStudentRow[]): CashSummary {

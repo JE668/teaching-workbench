@@ -45,7 +45,7 @@ const add = (date: string, opts: AddOpts = {}) => {
       opts.subject ?? '数学',
       opts.product ?? '1对1',
       '老师甲',
-      opts.manager === undefined ? '学管甲' : opts.manager,
+      opts.manager === undefined ? '学管乙' : opts.manager,
       opts.teacherAt === undefined ? '2026-12-02 10:00:00' : opts.teacherAt,
       null,
       opts.paidAt === undefined ? null : opts.paidAt,
@@ -81,7 +81,7 @@ before(() => {
     teacherAt: null,
     attended: 0,
     charged: 0,
-    manager: '学管乙',
+    manager: '学管甲',
     product: '1对多',
   });
   add('2026-12-20', { studentName: '状态生', subject: '数学', teacherAt: null, attended: 0, charged: 0 });
@@ -147,7 +147,7 @@ test('履约地图按学生ID×科目×自然周汇总，逐节区分完成、�
   );
   const row = pair(map, '状态生');
   assert.equal(row.status, 'overdue');
-  assert.equal(row.manager, '学管甲');
+  assert.equal(row.manager, '学管乙');
   assert.deepEqual(row.productTypes, ['1对1', '1对多']);
   assert.equal(row.sessions.length, 7);
   const byDate = (date: string, time?: string) =>

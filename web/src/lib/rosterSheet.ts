@@ -106,7 +106,7 @@ export function buildRosterSheet(input: {
   /** 已按页面口径排好序的名单（buildStudentRoster 的结果） */
   rows: StudentRosterRow[];
   title: string;
-  /** 口径说明，例如「学管 郑淼林 · 只看筛选后的」；可留空 */
+  /** 口径说明，例如「学管 学管乙 · 只看筛选后的」；可留空 */
   filterText?: string;
   generatedAt?: string;
   rowLimit?: number;
@@ -178,7 +178,7 @@ export function buildRosterSheet(input: {
   };
 }
 
-/** 导出图片文件名：当月已续名单-2026-12-郑淼林.png；按日期分块时带「按日期」；非法字符替换成下划线。 */
+/** 导出图片文件名：当月已续名单-2026-12-学管乙.png；按日期分块时带「按日期」；非法字符替换成下划线。 */
 export function rosterSheetFilename(
   month: string,
   manager?: string | null,
@@ -306,7 +306,7 @@ export function buildUnrenewedSheet(input: {
   };
 }
 
-/** 催办图片文件名：未续费催办清单-2026-12-郑淼林.png */
+/** 催办图片文件名：未续费催办清单-2026-12-学管乙.png */
 export function unrenewedSheetFilename(month: string, manager?: string | null): string {
   const safe = (value: string) => value.replace(/[\\/:*?"<>|]/g, '_').trim();
   return ['未续费催办清单', safe(month), manager ? safe(manager) : ''].filter(Boolean).join('-') + '.png';

@@ -18,7 +18,7 @@ function newReport(): number {
     .prepare(
       `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
-    VALUES ('洞察测试.xlsx', NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
+    VALUES ('洞察测试.xlsx', NULL, 1, '2026-12', '示例学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
   `,
     )
     .run(USER);
@@ -43,7 +43,7 @@ function insertStudent(
       reportId,
       id,
       name,
-      opts.manager ?? '郑淼林',
+      opts.manager ?? '学管乙',
       opts.grade ?? '初三',
       opts.classLast1 ?? 1,
       opts.classLast2 ?? 1,
@@ -69,7 +69,7 @@ function insertSubject(
       `
     INSERT INTO renewal_subject_detail
       (report_id, student_id, student_name, teacher, teacher_no, manager, grade, subject_group, subject, remaining_hours, last_month_subject_status, subject_renewed, source_row)
-    VALUES (?, ?, ?, ?, ?, '郑淼林', '初三', '数学组', ?, ?, ?, ?, 2)
+    VALUES (?, ?, ?, ?, ?, '学管乙', '初三', '数学组', ?, ?, ?, ?, 2)
   `,
     )
     .run(
@@ -95,7 +95,7 @@ function insertLivePerf(
       `
     INSERT INTO renewal_live_perf
       (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row)
-    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, '初三', '续费合同', ?, 0, ?, ?, 0, 0, ?, 'USER_USER', 2)
+    VALUES (?, ?, '2026-12', ?, 'X1', '示例学习中心', '签约老师', '示例学习中心', ?, '初三', '续费合同', ?, 0, ?, ?, 0, 0, ?, 'USER_USER', 2)
   `,
     )
     .run(
@@ -130,7 +130,7 @@ function insertCoupon(
       `
     INSERT INTO renewal_deposit_coupon
       (report_id, employee, amount, created_at, use_status, pay_status, student_id, student_name, grade, intended_grade, source_row)
-    VALUES (?, '郑淼林', ?, ?, ?, ?, ?, '学生甲', '初三', '初三', 2)
+    VALUES (?, '学管乙', ?, ?, ?, ?, ?, '学生甲', '初三', '初三', 2)
   `,
     )
     .run(
@@ -181,8 +181,8 @@ test('已续费学生不进流失清单；停课学生即使课时少也进大�
 
 test('退费责任按合同级退费金额算，率的分母是续费金额', () => {
   const reportId = newReport();
-  insertLivePerf(reportId, '郑淼林', { renew: 10000 });
-  insertLivePerf(reportId, '郑淼林', { renew: 0, refund: 500, student: '学生乙' });
+  insertLivePerf(reportId, '学管乙', { renew: 10000 });
+  insertLivePerf(reportId, '学管乙', { renew: 0, refund: 500, student: '学生乙' });
 
   const refund = getInsights(reportId, USER).refund;
   assert.equal(refund.summary.contracts, 2);
@@ -197,18 +197,18 @@ test('退费责任按合同级退费金额算，率的分母是续费金额', ()
 
 test('个性化退费责任只用 1对1 / 1对多 作分母，班课不稀释也不冒充个性化', () => {
   const reportId = newReport();
-  insertLivePerf(reportId, '郑淼林', { renew: 10000, product: '一对一' });
-  insertLivePerf(reportId, '郑淼林', { renew: 0, refund: 500, product: '一对一', student: '学生乙' });
-  insertLivePerf(reportId, '郑淼林', { renew: 9000, product: '小班' });
-  insertLivePerf(reportId, '莫乔汐', { renew: 3000, refund: 1000, product: '小班' });
+  insertLivePerf(reportId, '学管乙', { renew: 10000, product: '一对一' });
+  insertLivePerf(reportId, '学管乙', { renew: 0, refund: 500, product: '一对一', student: '学生乙' });
+  insertLivePerf(reportId, '学管乙', { renew: 9000, product: '小班' });
+  insertLivePerf(reportId, '王老师', { renew: 3000, refund: 1000, product: '小班' });
   const refund = getInsights(reportId, USER).refund;
-  const zheng = refund.byManager.find((row) => row.manager === '郑淼林')!;
+  const zheng = refund.byManager.find((row) => row.manager === '学管乙')!;
   assert.equal(zheng.renewAmount, 19000, '全产品续费额仍保留');
   assert.equal(zheng.personalizedRenewAmount, 10000, '个性化分母不含班课');
   assert.equal(zheng.personalizedRefundAmount, 500);
   assert.equal(zheng.personalizedRate, 5);
-  assert.equal(refund.byManager.find((row) => row.manager === '莫乔汐')!.personalizedRenewAmount, 0);
-  assert.equal(refund.byManager.find((row) => row.manager === '莫乔汐')!.personalizedRate, null);
+  assert.equal(refund.byManager.find((row) => row.manager === '王老师')!.personalizedRenewAmount, 0);
+  assert.equal(refund.byManager.find((row) => row.manager === '王老师')!.personalizedRate, null);
 });
 
 test('没有实时快照时不回退 Excel 业绩表：合同与退费均为空，不伪造 0% 退费率', () => {
@@ -217,7 +217,7 @@ test('没有实时快照时不回退 Excel 业绩表：合同与退费均为空�
     .prepare(
       `
     INSERT INTO renewal_actual_perf (report_id, person, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
-    VALUES (?, '林碧桃', '续费合同', '学生丁', '高一', '一对多', 0, 8000, 8000, 2)
+    VALUES (?, '沈老师', '续费合同', '学生丁', '高一', '一对多', 0, 8000, 8000, 2)
   `,
     )
     .run(reportId);
@@ -251,11 +251,11 @@ test('教师产能带上月度课耗，并按带生量排序', () => {
 
 test('目标达成用业绩进度对时间进度，缺口是任务减已入账', () => {
   const reportId = newReport();
-  insertStudent(reportId, 'forecast-s1', '目标学生', { manager: '郑淼林' });
+  insertStudent(reportId, 'forecast-s1', '目标学生', { manager: '学管乙' });
   renewalDb
     .prepare('INSERT INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)')
-    .run(reportId, USER, '郑淼林', 1000000);
-  insertLivePerf(reportId, '郑淼林', { renew: 500000, student: '目标学生' });
+    .run(reportId, USER, '学管乙', 1000000);
+  insertLivePerf(reportId, '学管乙', { renew: 500000, student: '目标学生' });
 
   const forecast = getInsights(reportId, USER).forecast;
   assert.equal(forecast.total, 500000);

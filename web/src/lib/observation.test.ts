@@ -30,9 +30,9 @@ describe('splitReport', () => {
 
 describe('buildReportFilename', () => {
   it('统一格式：星火个性化教学听评课表 {MM.DD} {被听课老师}.{ext}', () => {
-    expect(buildReportFilename('周江凌', '2026-10-17')).toBe('星火个性化教学听评课表 10.17 周江凌.txt');
-    expect(buildReportFilename('周江凌', '2026-10-17', 'png')).toBe('星火个性化教学听评课表 10.17 周江凌.png');
-    expect(buildReportFilename('周江凌', '2026-10-17', 'docx')).toBe('星火个性化教学听评课表 10.17 周江凌.docx');
+    expect(buildReportFilename('李老师', '2026-10-17')).toBe('星火个性化教学听评课表 10.17 李老师.txt');
+    expect(buildReportFilename('李老师', '2026-10-17', 'png')).toBe('星火个性化教学听评课表 10.17 李老师.png');
+    expect(buildReportFilename('李老师', '2026-10-17', 'docx')).toBe('星火个性化教学听评课表 10.17 李老师.docx');
   });
 
   it('与后端 buildDocxFilename 口径一致（docx 兜底用）', () => {
@@ -49,13 +49,13 @@ describe('buildReportFilename', () => {
   });
 
   it('没填日期时不硬塞空格，也不编一个日期', () => {
-    expect(buildReportFilename('周江凌', '')).toBe('星火个性化教学听评课表 周江凌.txt');
-    expect(buildReportFilename('周江凌', '还没填')).toBe('星火个性化教学听评课表 周江凌.txt');
-    expect(buildReportFilename('周江凌', '2026-13-40')).toBe('星火个性化教学听评课表 周江凌.txt');
+    expect(buildReportFilename('李老师', '')).toBe('星火个性化教学听评课表 李老师.txt');
+    expect(buildReportFilename('李老师', '还没填')).toBe('星火个性化教学听评课表 李老师.txt');
+    expect(buildReportFilename('李老师', '2026-13-40')).toBe('星火个性化教学听评课表 李老师.txt');
   });
 
   it('带时间戳的日期也能取到 MM.DD', () => {
-    expect(buildReportFilename('周江凌', '2026-10-17 14:30:00')).toBe('星火个性化教学听评课表 10.17 周江凌.txt');
+    expect(buildReportFilename('李老师', '2026-10-17 14:30:00')).toBe('星火个性化教学听评课表 10.17 李老师.txt');
   });
 });
 

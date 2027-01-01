@@ -792,7 +792,7 @@ router.get('/:id/docx', async (req: AuthenticatedRequest, res: Response) => {
         .join(' ');
 
       const buf = await buildObservationDocxV2({
-        campus: row.campus || '小榄龙山学习中心',
+        campus: row.campus || process.env.CAMPUS_NAME || '默认校区',
         teacher: row.teacher_name || '',
         subject: row.subject || '',
         type: LESSON_TYPE_LABELS[normalizeLessonType(row.lesson_type)] || '其他',
@@ -837,7 +837,7 @@ router.get('/:id/docx', async (req: AuthenticatedRequest, res: Response) => {
       signature,
     });
 
-    // 文件名用**被听课老师**（不是上面的评课人签名）：星火个性化教学听评课表 10.17 周江凌.docx
+    // 文件名用**被听课老师**（不是上面的评课人签名）：星火个性化教学听评课表 10.17 李老师.docx
     const fname = encodeURIComponent(buildDocxFilename(row.observed_at || '', row.teacher_name || ''));
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${fname}`);

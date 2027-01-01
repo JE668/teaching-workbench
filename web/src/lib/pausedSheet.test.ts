@@ -31,9 +31,9 @@ const DATA: PausedStudents = {
   rows: [
     unit({
       key: 'a',
-      studentName: '陈致文',
+      studentName: '韩老师',
       grade: '高二',
-      manager: '林家琪',
+      manager: '学管甲',
       subject: '语文',
       group: '文科组',
       remainingHours: 259.6,
@@ -44,7 +44,7 @@ const DATA: PausedStudents = {
       key: 'b',
       studentName: '李梓霖',
       grade: '初三',
-      manager: '郑淼林',
+      manager: '学管乙',
       remainingHours: 77,
       pausedDays: 101,
       lastChargedDate: '2026-12-13',
@@ -78,7 +78,7 @@ const DATA: PausedStudents = {
 describe('pausedSheet', () => {
   it('一行一个停课科次：停课天数带「天」，查不到写破折号，需核对的写在最后一列', () => {
     expect(pausedRowCells(DATA.rows[0])).toEqual([
-      '陈致文',
+      '韩老师',
       '高二',
       '语文',
       '文科组',
@@ -105,7 +105,7 @@ describe('pausedSheet', () => {
     const sheet = buildPausedSheet({ data: DATA, generatedAt: '2026-12-25 09:00' });
     expect(sheet.title).toBe('停课复课清单');
     expect(sheet.subtitle).toBe('余额快照 2026-12-18 · 3 个停课科次 / 3 名学生 · 压着 338.4h · 超 30 天 2 个');
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['林家琪', '郑淼林', '未分配']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['学管甲', '学管乙', '未分配']);
     expect(sheet.sections[0].subheading).toBe('1 个科次 · 259.6h');
     expect(sheet.sections[1].subheading).toBe('1 个科次 · 77.0h · 含需先核对');
     expect(sheet.sections[2].rows[0][2]).toBe('（整生停课）');

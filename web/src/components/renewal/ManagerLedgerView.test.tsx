@@ -46,7 +46,7 @@ function row(overrides: Partial<ManagerLedgerRow> & { manager: string }): Manage
 const LEDGER: ManagerLedger = {
   rows: [
     row({
-      manager: '郑淼林',
+      manager: '学管乙',
       managerNo: 'X49763',
       students: 3,
       hours: 91,
@@ -70,7 +70,7 @@ const LEDGER: ManagerLedger = {
       refundContracts: 14,
     }),
     row({
-      manager: '林碧桃',
+      manager: '沈老师',
       managerNo: 'X138492',
       students: 1,
       hours: 8,
@@ -151,7 +151,7 @@ describe('学管综合管理台账', () => {
   it('一位学管一行：KPI、合计行、空业绩显示破折号，点学管展开未续名单', async () => {
     const user = userEvent.setup();
     renderView();
-    expect(await screen.findByText('郑淼林')).toBeInTheDocument();
+    expect(await screen.findByText('学管乙')).toBeInTheDocument();
     expect(getMock).toHaveBeenCalledWith(
       '/renewal/analytics/manager-ledger?reportId=9&department=' + encodeURIComponent('学习管理部'),
     );
@@ -183,12 +183,12 @@ describe('学管综合管理台账', () => {
 
     const rows = screen.getAllByRole('row');
     expect(within(rows[1]).getAllByRole('cell')).toHaveLength(11);
-    expect(within(rows[1]).getByText('郑淼林')).toBeInTheDocument();
-    expect(within(rows[2]).getByText('林碧桃')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('学管乙')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('沈老师')).toBeInTheDocument();
     expect(within(rows[2]).getAllByText('—').length).toBeGreaterThan(0);
     expect(within(rows[3]).getByText('合计')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '展开 郑淼林 的未续学生' }));
+    await user.click(screen.getByRole('button', { name: '展开 学管乙 的未续学生' }));
     expect(screen.getByText('张三·初二')).toBeInTheDocument();
     expect(screen.getByText(/未续学生 1 人/)).toBeInTheDocument();
   });
@@ -196,23 +196,23 @@ describe('学管综合管理台账', () => {
   it('可按课时升降序、搜学管、只看有未续，也能导出当前名单', async () => {
     const user = userEvent.setup();
     renderView();
-    await screen.findByText('郑淼林');
+    await screen.findByText('学管乙');
 
     await user.click(screen.getByRole('button', { name: '按剩余课时排序' }));
     const ascending = screen.getAllByRole('row');
-    expect(within(ascending[1]).getByText('林碧桃')).toBeInTheDocument();
+    expect(within(ascending[1]).getByText('沈老师')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '按剩余课时排序' }));
-    expect(within(screen.getAllByRole('row')[1]).getByText('郑淼林')).toBeInTheDocument();
+    expect(within(screen.getAllByRole('row')[1]).getByText('学管乙')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('搜索学管'), '碧');
+    await user.type(screen.getByLabelText('搜索学管'), '沈');
     expect(screen.getByText('筛出 1 / 共 2 位学管')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
     expect(screen.queryByText(/筛出 \d+ \/ 共 2 位学管/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '只看有未续' }));
     expect(screen.getByText('筛出 1 / 共 2 位学管')).toBeInTheDocument();
-    expect(screen.queryByText('林碧桃')).not.toBeInTheDocument();
+    expect(screen.queryByText('沈老师')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '导出 CSV' }));
     expect(downloadCsvMock).toHaveBeenCalledTimes(1);
@@ -222,13 +222,13 @@ describe('学管综合管理台账', () => {
     const flowColumns = (columns as { label: string }[]).slice(15).map((column) => column.label);
     expect(flowColumns).toEqual(['停课学生', '停课课时', '本月课消', '课消学生', '周转率(%)']);
     expect(rows).toHaveLength(1);
-    expect(rows[0].manager).toBe('郑淼林');
+    expect(rows[0].manager).toBe('学管乙');
   });
 
   it('停课课时与周转率按学管呈现，能只看有停课，也能展开看停课名单', async () => {
     const user = userEvent.setup();
     renderView();
-    await screen.findByText('郑淼林');
+    await screen.findByText('学管乙');
 
     // 停课 26.5h 同时出现在 KPI 卡、学管行与合计行
     expect(screen.getAllByText('26.5h')).toHaveLength(3);
@@ -241,11 +241,11 @@ describe('学管综合管理台账', () => {
 
     await user.click(screen.getByRole('button', { name: '只看有停课' }));
     expect(screen.getByText('筛出 1 / 共 2 位学管')).toBeInTheDocument();
-    expect(screen.queryByText('林碧桃')).not.toBeInTheDocument();
+    expect(screen.queryByText('沈老师')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
-    expect(screen.getByText('林碧桃')).toBeInTheDocument();
+    expect(screen.getByText('沈老师')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '展开 郑淼林 的未续学生' }));
+    await user.click(screen.getByRole('button', { name: '展开 学管乙 的未续学生' }));
     expect(screen.getByText(/停课学生 2 人 · 压着 26.5h/)).toBeInTheDocument();
     expect(screen.getByText('王五·初三 20.0h')).toBeInTheDocument();
     expect(screen.getByText('赵六·高一 6.5h')).toBeInTheDocument();
@@ -256,16 +256,16 @@ describe('学管综合管理台账', () => {
     const onOpenPaused = vi.fn();
     getMock.mockResolvedValue(LEDGER);
     render(<ManagerLedgerView reportId={9} freshness="recent" onOpenPaused={onOpenPaused} />);
-    await screen.findByText('郑淼林');
-    await user.click(screen.getByRole('button', { name: '展开 郑淼林 的未续学生' }));
+    await screen.findByText('学管乙');
+    await user.click(screen.getByRole('button', { name: '展开 学管乙 的未续学生' }));
     await user.click(screen.getByRole('button', { name: '看复课清单 →' }));
-    expect(onOpenPaused).toHaveBeenCalledWith('郑淼林');
+    expect(onOpenPaused).toHaveBeenCalledWith('学管乙');
   });
 
   it('本月退费：有退费的学管标红带单数，没退过的写 0，能按退费排序', async () => {
     const user = userEvent.setup();
     renderView();
-    await screen.findByText('郑淼林');
+    await screen.findByText('学管乙');
 
     // KPI 卡只有金额；学管行与合计行带单数，说明不是简单求和而是带合同数
     expect(screen.getAllByText('¥6,200').length).toBeGreaterThanOrEqual(1);
@@ -276,9 +276,9 @@ describe('学管综合管理台账', () => {
     expect(screen.getByText('2026-12 · 14 单退费合同')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '按本月退费排序' }));
-    expect(within(screen.getAllByRole('row')[1]).getByText('郑淼林')).toBeInTheDocument();
+    expect(within(screen.getAllByRole('row')[1]).getByText('学管乙')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '按本月退费排序' }));
-    expect(within(screen.getAllByRole('row')[1]).getByText('林碧桃')).toBeInTheDocument();
+    expect(within(screen.getAllByRole('row')[1]).getByText('沈老师')).toBeInTheDocument();
   });
 
   it('没有业绩表时总额显示破折号并说明口径，本月退费也留空而不是填 0', async () => {
@@ -292,7 +292,7 @@ describe('学管综合管理台账', () => {
         notes: ['这个批次没有业绩表，续费业绩留空而不是填 0'],
       },
     });
-    await screen.findByText('郑淼林');
+    await screen.findByText('学管乙');
     expect(screen.getAllByText('这个批次没有业绩表').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('无业绩表').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/留空而不是填 0/)).toBeInTheDocument();
@@ -302,7 +302,7 @@ describe('学管综合管理台账', () => {
   it('导出图片：台账 + 合计 + 科目周转画进同一张，筛选范围进文件名', async () => {
     const user = userEvent.setup();
     renderView();
-    await screen.findByText('郑淼林');
+    await screen.findByText('学管乙');
 
     await user.click(screen.getByRole('button', { name: '只看有未续' }));
     await user.click(screen.getByRole('button', { name: '导出台账图片' }));
@@ -317,8 +317,8 @@ describe('学管综合管理台账', () => {
       '合计',
       '科目周转：课时压在哪个科目里',
     ]);
-    // 只看有未续：林碧桃没有未续学生，被筛掉，图片与页面同口径
-    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['郑淼林']);
+    // 只看有未续：沈老师没有未续学生，被筛掉，图片与页面同口径
+    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['学管乙']);
     expect(sheet.sections[2].rows[0][0]).toBe('数学');
   });
 });

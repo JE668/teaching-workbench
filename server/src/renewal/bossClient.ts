@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
+import { BOSS_BASE as PLATFORM_BOSS_BASE, DEFAULT_ORG_ID as PLATFORM_ORG_ID } from '../config/platform.js';
 import { log } from '../utils/logger.js';
 import { userSessionFile } from '../utils/userSessionPaths.js';
 import { BiAuthError, BiQueryError, type BiCookie } from './biClient.js';
 
 /**
- * Boss 校长（xhboss.xiaojiaoyu100.com）个人业绩统计只读客户端。
+ * Boss 校长个人业绩统计只读客户端。
  *
  * 与 BI 是两套站点、两套 cookie，但同一套 SSO：登录其中一个，另一个也能用；
  * 差别在于 Boss 的会话一定带 SPRING-SESSION-ID，而 Playwright 的 cookies() 恰好漏这一个，
@@ -18,13 +19,13 @@ import { BiAuthError, BiQueryError, type BiCookie } from './biClient.js';
  *    GROUNP/BRENCH/CAMPUS 要么只回汇总，要么直接报「系统错误」
  *  - 日期区间最多 3 个月；rows=999 一次取全，records 才是总数
  *  - 行的 studentId 字段里装的是学生姓名，不是学号；bonusStaffId 形如
- *    "USE000000104838_莫乔汐(X103755)"，姓名与工号都在里面
+ *    "USE000000104838_王老师(X103755)"，姓名与工号都在里面
  */
 
-export const BOSS_BASE = 'https://xhboss.xiaojiaoyu100.com/eduboss';
+export const BOSS_BASE = PLATFORM_BOSS_BASE + '/eduboss';
 
-/** 本账号所属校区：小榄龙山学习中心。换校区改这里或改会话文件里的 orgId。 */
-export const DEFAULT_ORG_ID = 'ORG0000000706';
+/** 本账号所属校区（.env 的 CAMPUS_ID，默认中性占位）。换校区改这里或改会话文件里的 orgId。 */
+export const DEFAULT_ORG_ID = PLATFORM_ORG_ID;
 
 /** 旧版本单账号时代的全局会话文件；只用于迁移给管理员，运行时不再读写它。 */
 export const LEGACY_BOSS_SESSION_FILE = path.join(env.DATA_DIR, 'boss-session.json');
@@ -209,14 +210,14 @@ const CONTRACT_LABEL: Record<string, string> = {
   NEW_CONTRACT: '新签合同',
 };
 
-/** "USE000000104838_莫乔汐(X103755)" → { name: '莫乔汐', no: 'X103755' } */
+/** "USE000000104838_王老师(X103755)" → { name: '王老师', no: 'X103755' } */
 export function parseBonusStaff(raw: unknown): { name: string | null; no: string | null } {
   const text = textOf(raw);
   if (!text) return { name: null, no: null };
   const hit = /^.*?_(.*?)\(([^()]*)\)\s*$/.exec(text);
   if (hit) return { name: hit[1].trim() || null, no: hit[2].trim() || null };
   const name = namePartOf(text) ?? '';
-  // 退费行常缺业绩人员，bonusStaffId 只剩组织：`ORG0000000706_小榄龙山学习中心`。
+  // 退费行常缺业绩人员，bonusStaffId 只剩组织：`<组织ID>_<校区名>`。
   // 把校区名当成人会把钱记到一个不存在的学管头上，宁可留空进「未归属业绩」。
   if (/(学习中心|校区|分公司|事业部)$/.test(name)) return { name: null, no: null };
   return { name: name || null, no: null };

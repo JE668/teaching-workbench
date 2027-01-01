@@ -27,7 +27,7 @@ function subject(overrides: Partial<SubjectRenewalRow>): SubjectRenewalRow {
     studentName: '甲',
     teacher: '王老师',
     teacherNo: null,
-    manager: '郑淼林',
+    manager: '学管乙',
     grade: '初二',
     subjectGroup: '理科',
     subject: '数学',
@@ -190,7 +190,7 @@ describe('drillExport · 科目明细', () => {
   it('图片按学管分块（空学管归未分配），页脚说明三种颜色的含义', () => {
     const sheet = buildSubjectDrillSheet({ rows, title: '科目续科下钻', generatedAt: '2026-12-26 09:00' });
     expect(sheet.headers).toBe(SUBJECT_DRILL_PNG_HEADERS);
-    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林', '未分配']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['学管乙', '未分配']);
     expect(sheet.sections[0].subheading).toBe('2 条 · 该科已续 1');
     expect(sheet.sections[0].rows[1]).toEqual(['乙', 'S002', '初二', '英语', '李老师', '20.56', '本科未续·整生已续']);
     expect(sheet.sections[1].rows[0][5]).toBe('—');

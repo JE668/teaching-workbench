@@ -697,7 +697,7 @@ export default function MonthlyView({
               <Link to="/renewal/upload" className="mx-1 font-medium underline">
                 数据同步中心
               </Link>
-              用晓教育账号登录一次（BI / BOSS / 教学平台共用同一套账号），登录态会存到工作台，这里不用再单独贴
+              用数据平台账号登录一次（BI / BOSS / 教学平台共用同一套账号），登录态会存到工作台，这里不用再单独贴
               token；登录后回来点「从教学平台同步」即可。过期了同样在那边重登一次。
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">

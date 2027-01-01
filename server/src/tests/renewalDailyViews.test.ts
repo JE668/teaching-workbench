@@ -20,9 +20,9 @@ test('续生率明细带出续费时间，逐日矩阵才能按天归到学管',
       (report_id, student_id, student_name, manager, grade, renewed, renew_time, source_row)
     VALUES (?, ?, ?, ?, '初二', ?, ?, ?)
   `);
-  insert.run(reportId, 'S1', '已续有据', '郑淼林', 1, '2026-12-01 09:10:00', 1);
-  insert.run(reportId, 'S2', '已续无据', '郑淼林', 1, null, 2);
-  insert.run(reportId, 'S3', '未续', '林碧桃', 0, null, 3);
+  insert.run(reportId, 'S1', '已续有据', '学管乙', 1, '2026-12-01 09:10:00', 1);
+  insert.run(reportId, 'S2', '已续无据', '学管乙', 1, null, 2);
+  insert.run(reportId, 'S3', '未续', '沈老师', 0, null, 3);
   const rows = getRateStudents(reportId);
   const byId = new Map(rows.map((row) => [row.studentId, row]));
   assert.equal(byId.get('S1')?.renewTime, '2026-12-01 09:10:00');
@@ -37,7 +37,7 @@ test('经营大板带出统计月和当月逐日财务营业收入；没有月�
       `
     INSERT INTO renewal_student_detail
       (report_id, student_id, student_name, manager, grade, renewed, renew_time, source_row)
-    VALUES (?, 'S1', '甲', '郑淼林', '初二', 1, '2026-12-02 10:00:00', 1)
+    VALUES (?, 'S1', '甲', '学管乙', '初二', 1, '2026-12-02 10:00:00', 1)
   `,
     )
     .run(reportId);

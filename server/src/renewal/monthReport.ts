@@ -79,7 +79,7 @@ export function resolveMonthReport(
       create.fileName + ' ' + statMonth,
       fileHash,
       statMonth,
-      create.centerName ?? '小榄龙山学习中心',
+      create.centerName ?? process.env.CAMPUS_NAME ?? '默认校区',
       userId,
       create.note,
     );

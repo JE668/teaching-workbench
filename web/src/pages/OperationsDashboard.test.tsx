@@ -33,7 +33,7 @@ vi.mock('../api/client', () => ({
 const get = api.get as Mock;
 
 const OVERVIEW: OperationsOverview = {
-  meta: { centerName: '小榄龙山学习中心', statMonth: '2026-12' },
+  meta: { centerName: '示例学习中心', statMonth: '2026-12' },
   consumption: {
     months: [
       {
@@ -102,10 +102,10 @@ const OVERVIEW: OperationsOverview = {
     refundRate: 0,
     byProduct: [{ label: '一对一', amount: 100000, contracts: 5, detailRows: 5 }],
     byGrade: [{ label: '初三', amount: 100000, contracts: 5, detailRows: 5 }],
-    byManager: [{ label: '郑淼林', amount: 100000, contracts: 5, detailRows: 5, students: 4 }],
+    byManager: [{ label: '学管乙', amount: 100000, contracts: 5, detailRows: 5, students: 4 }],
     byContractType: [{ label: '续费合同', amount: 100000, contracts: 5, detailRows: 5 }],
-    byPerson: [{ person: '郑淼林', amount: 100000, contracts: 5, detailRows: 5, refund: 0, isManager: true }],
-    topStudents: [{ student: '学生甲', grade: '初三', product: '一对一', manager: '郑淼林', amount: 30000 }],
+    byPerson: [{ person: '学管乙', amount: 100000, contracts: 5, detailRows: 5, refund: 0, isManager: true }],
+    topStudents: [{ student: '学生甲', grade: '初三', product: '一对一', manager: '学管乙', amount: 30000 }],
   },
 };
 
@@ -126,7 +126,7 @@ const REPORTS = [
     reportId: 3,
     fileName: '续费统计.xlsx',
     statMonth: '2026-12',
-    centerName: '小榄龙山学习中心',
+    centerName: '示例学习中心',
     uploadedAt: '2026-12-06',
   },
 ];
@@ -174,7 +174,7 @@ const BOARD = {
     total: 3575171.5,
     byProduct: [{ label: '一对一', value: 3384545, share: 94.7 }],
     byContract: [{ label: '续费合同', value: 3482766, share: 97.4 }],
-    byOrg: [{ label: '小榄龙山学习中心', value: 3575171.5, share: 100 }],
+    byOrg: [{ label: '示例学习中心', value: 3575171.5, share: 100 }],
   },
   consumption: { months: ['2026-11', '2026-12'], hours: [2673.5, 634.3], subjects: [370, 310], students: [265, 230] },
   stale: [],
@@ -261,14 +261,14 @@ const PERF_RECON = {
     {
       kind: 'extra_product',
       student: '经营对账样例学生',
-      person: '林碧桃',
+      person: '沈老师',
       productType: '小班',
       amount: 7080,
       reason: '小班不在个性化计划内，属额外签约',
     },
   ],
   byProduct: [{ productType: '一对一', amount: 90000, contracts: 15 }],
-  byPerson: [{ person: '郑淼林', personNo: 'X49763', amount: 90000, contracts: 15 }],
+  byPerson: [{ person: '学管乙', personNo: 'X49763', amount: 90000, contracts: 15 }],
 };
 
 beforeEach(() => {
@@ -400,7 +400,7 @@ describe('OperationsDashboard', () => {
               reportId: 9,
               fileName: '续费统计-11月.xlsx',
               statMonth: '2026-11',
-              centerName: '小榄龙山学习中心',
+              centerName: '示例学习中心',
               uploadedAt: '2026-12-08',
             },
             REPORTS[0],
@@ -426,7 +426,7 @@ describe('OperationsDashboard', () => {
               reportId: 9,
               fileName: '续费统计-11月.xlsx',
               statMonth: '2026-11',
-              centerName: '小榄龙山学习中心',
+              centerName: '示例学习中心',
               uploadedAt: '2026-12-08',
             },
           ],

@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { Card, CardBody } from '../components/ui/Card';
 import Modal from '../components/ui/Modal';
 import { downloadCsv, type CsvColumn } from '../lib/exportCsv';
+import { useAuth } from '../context/AuthContext';
 
 interface ScheduleRow {
   subject: string;
@@ -35,6 +36,8 @@ interface WinterStageConfig {
 }
 
 export default function ScheduleView() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [rows, setRows] = useState<ScheduleRow[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [stages, setStages] = useState<StageInfo[]>([]);
@@ -156,14 +159,14 @@ export default function ScheduleView() {
       try {
         const cfg = await api.get<ConfigResponse>('/renewal/analytics/winter-schedule/config');
         const active = cfg.configs.find((c) => c.enabled && c.stage === stage);
-        if (active?.docUrl) setDocUrl(active.docUrl);
+        if (isAdmin && active?.docUrl) setDocUrl(active.docUrl);
         else setDocUrl('');
       } catch {
         /* 配置拉取失败不影响主列表 */
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
+  }, [stage, isAdmin]);
 
   const subjects = useMemo(() => Array.from(new Set(rows.map((r) => r.subject))).sort(), [rows]);
   const teachers = useMemo(() => Array.from(new Set(rows.map((r) => r.teacher))).sort(), [rows]);
@@ -242,7 +245,7 @@ export default function ScheduleView() {
                   </button>
                 ))}
               </div>
-              {docUrl && (
+              {isAdmin && docUrl && (
                 <a
                   href={docUrl}
                   target="_blank"
@@ -261,13 +264,15 @@ export default function ScheduleView() {
               >
                 <RefreshCw className="h-3.5 w-3.5" /> {syncing ? '同步中…' : '同步课表'}
               </button>
-              <button
-                type="button"
-                onClick={openConfig}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <Settings className="h-3.5 w-3.5" /> 管理配置
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={openConfig}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <Settings className="h-3.5 w-3.5" /> 管理配置
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void load()}

@@ -31,11 +31,11 @@ describe('计划 vs 实际', () => {
 
   it('按学管姓名聚合，业绩人员「姓名(工号)」自动剥工号', () => {
     const id = freshReport();
-    addPlan(id, '郑淼林', '徐悦', 18840, 2, 64);
-    addPlan(id, '郑淼林', '戴子晴', 10000, 2, 32);
-    addPerf(id, '郑淼林(X49763)', 28840);
+    addPlan(id, '学管乙', '徐悦', 18840, 2, 64);
+    addPlan(id, '学管乙', '戴子晴', 10000, 2, 32);
+    addPerf(id, '学管乙(X49763)', 28840);
     const ov = getPlanVsActual(id);
-    const row = ov.rows.find((r) => r.manager === '郑淼林');
+    const row = ov.rows.find((r) => r.manager === '学管乙');
     assert.ok(row);
     assert.equal(row.planAmount, 28840);
     assert.equal(row.planStudents, 2);
@@ -48,9 +48,9 @@ describe('计划 vs 实际', () => {
 
   it('计划为 0 时达成率返回 null，不编造 0%', () => {
     const id = freshReport();
-    addPerf(id, '林碧桃(X138492)', 5000);
+    addPerf(id, '沈老师(X138492)', 5000);
     const ov = getPlanVsActual(id);
-    const row = ov.rows.find((r) => r.manager === '林碧桃');
+    const row = ov.rows.find((r) => r.manager === '沈老师');
     assert.ok(row);
     assert.equal(row.planAmount, 0);
     assert.equal(row.rate, null);
@@ -60,30 +60,30 @@ describe('计划 vs 实际', () => {
 
   it('分配了但没签的量单列，不摊回学管', () => {
     const id = freshReport();
-    addPlan(id, '林家琪', '李月', 16460, 1, 78);
-    addPerf(id, '郑淼林(X49763)', 16460);
+    addPlan(id, '学管甲', '李月', 16460, 1, 78);
+    addPerf(id, '学管乙(X49763)', 16460);
     const ov = getPlanVsActual(id);
     assert.equal(ov.unclaimedPlanAmount, 16460);
     assert.equal(ov.unplannedActualAmount, 16460);
-    const ljq = ov.rows.find((r) => r.manager === '林家琪');
+    const ljq = ov.rows.find((r) => r.manager === '学管甲');
     assert.equal(ljq?.actualAmount, 0);
     assert.equal(ljq?.rate, 0);
   });
 
   it('学管名前后空格不会拆成两行', () => {
     const id = freshReport();
-    addPlan(id, ' 何欣渝 ', '李月', 100, 1, 10);
-    addPlan(id, '何欣渝', '徐悦', 200, 1, 20);
+    addPlan(id, ' 学管丙 ', '李月', 100, 1, 10);
+    addPlan(id, '学管丙', '徐悦', 200, 1, 20);
     const ov = getPlanVsActual(id);
-    const rows = ov.rows.filter((r) => r.manager === '何欣渝');
+    const rows = ov.rows.filter((r) => r.manager === '学管丙');
     assert.equal(rows.length, 1);
     assert.equal(rows[0].planAmount, 300);
   });
 
   it('学生去重计数，同一学生多科次只算一人', () => {
     const id = freshReport();
-    addPlan(id, '李厚旺', '梁恩旖', 90000, 3, 300);
-    addPlan(id, '李厚旺', '梁恩旖', 1000, 1, 20);
+    addPlan(id, '卫老师', '梁恩旖', 90000, 3, 300);
+    addPlan(id, '卫老师', '梁恩旖', 1000, 1, 20);
     const ov = getPlanVsActual(id);
     assert.equal(ov.totals.planStudents, 1);
     assert.equal(ov.totals.planAmount, 91000);

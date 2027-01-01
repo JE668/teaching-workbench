@@ -156,26 +156,26 @@ before(async () => {
   prevReport = report(USER, PREV, 'forecast-prev');
   renewalDb
     .prepare(
-      "INSERT INTO renewal_subject_detail (report_id, student_id, student_name, manager, teacher, subject, subject_renewed) VALUES (?, 'S1', '甲', '学管甲', '教师乙', '数学', 0)",
+      "INSERT INTO renewal_subject_detail (report_id, student_id, student_name, manager, teacher, subject, subject_renewed) VALUES (?, 'S1', '甲', '学管乙', '教师乙', '数学', 0)",
     )
     .run(curReport);
   renewalDb
     .prepare(
-      "INSERT INTO renewal_subject_detail (report_id, student_id, student_name, manager, teacher, subject, subject_renewed) VALUES (?, 'S0', '去年学生', '学管甲', '教师乙', '数学', 0)",
+      "INSERT INTO renewal_subject_detail (report_id, student_id, student_name, manager, teacher, subject, subject_renewed) VALUES (?, 'S0', '去年学生', '学管乙', '教师乙', '数学', 0)",
     )
     .run(prevReport);
   renewalDb
     .prepare("INSERT INTO renewal_person_department (user_id, person, department) VALUES (?, '班主任丙', '精品课堂部')")
     .run(USER);
-  live(curReport, USER, MONTH, '学管甲', 100, 300, 50);
+  live(curReport, USER, MONTH, '学管乙', 100, 300, 50);
   live(curReport, USER, MONTH, '教师乙', 0, 100, 0);
   live(curReport, USER, MONTH, '外援丁', 100, 0, 0, '外部合作部');
   live(curReport, USER, MONTH, '班主任丙', 0, 0, 0);
-  live(prevReport, USER, PREV, '学管甲', 100, 200, 0);
+  live(prevReport, USER, PREV, '学管乙', 100, 200, 0);
   live(prevReport, USER, PREV, '教师乙', 0, 100, 0);
   renewalDb
     .prepare(
-      "INSERT INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, '学管甲', 500)",
+      "INSERT INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, '学管乙', 500)",
     )
     .run(curReport, USER);
   renewalDb

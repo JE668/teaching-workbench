@@ -2,6 +2,7 @@ import { Router, type Response } from 'express';
 import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { requireAdmin } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalSources } from './sources.js';
 import { getRefundMonthContracts, getRefundTrend } from './refundTrend.js';
@@ -12,6 +13,7 @@ import {
   getWinterConfigs,
   saveWinterConfigs,
   getWinterStages,
+  redactWinterConfigs,
 } from './winterSchedule.js';
 import type { WinterStageConfig } from './winterSchedule.js';
 import { getActionList } from './actionList.js';
@@ -1346,20 +1348,21 @@ router.get(
 router.get(
   '/analytics/winter-schedule/config',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
-    res.json({ configs: getWinterConfigs(req.userId!) });
+    res.json({ configs: redactWinterConfigs(getWinterConfigs(req.userId!), req.userRole === 'admin') });
   }),
 );
 
-/** 保存阶段配置（整表替换）。 */
+/** 保存阶段配置（整表替换）。仅管理员可改。 */
 router.put(
   '/analytics/winter-schedule/config',
+  requireAdmin,
   asyncHandler(async (req: AuthenticatedRequest, res) => {
     const body = (req.body ?? {}) as { configs?: WinterStageConfig[] };
     if (!Array.isArray(body.configs))
       return res.status(400).json({ code: 'bad_request', message: '缺少 configs 数组' });
     try {
       const configs = saveWinterConfigs(req.userId!, body.configs);
-      res.json({ configs });
+      res.json({ configs: redactWinterConfigs(configs, req.userRole === 'admin') });
     } catch (error) {
       res.status(400).json({ code: 'bad_request', message: (error as Error).message });
     }

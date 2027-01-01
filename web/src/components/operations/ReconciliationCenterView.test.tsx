@@ -131,14 +131,14 @@ function perfRecon(reportId: number, student: string): RenewalRecon {
       {
         kind: 'extra_product',
         student,
-        person: '林碧桃',
+        person: '沈老师',
         productType: '小班',
         amount: 7080,
         reason: '小班不在个性化计划内，属额外签约',
       },
     ],
     byProduct: [{ productType: '一对一', amount: 90000, contracts: 15 }],
-    byPerson: [{ person: '郑淼林', personNo: 'X49763', amount: 90000, contracts: 15 }],
+    byPerson: [{ person: '学管乙', personNo: 'X49763', amount: 90000, contracts: 15 }],
   };
 }
 

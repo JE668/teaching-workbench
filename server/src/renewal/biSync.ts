@@ -148,7 +148,7 @@ function pickTargetReport(userId: number, statMonth: string): { reportId: number
   const target = resolveMonthReport(userId, statMonth, {
     fileName: 'BI 实时同步',
     fileHashPrefix: 'bi',
-    note: '由晓教育 BI 明细接口同步',
+    note: '由数据平台 BI 明细接口同步',
   });
   // mergedIntoExcel 的真意是「要不要提醒这批会覆盖用户上传的表」，不是「是不是新建的」
   return { reportId: target.reportId, mergedIntoExcel: target.kind === 'excel' };

@@ -45,20 +45,20 @@ test('statMonthToRange：当月截到今天，历史月截到月末，格式错�
 });
 
 test('parseBonusStaff 从 bonusStaffId 里拆姓名与工号', () => {
-  assert.deepEqual(parseBonusStaff('USE000000104838_莫乔汐(X103755)'), { name: '莫乔汐', no: 'X103755' });
-  assert.deepEqual(parseBonusStaff('ORG0000000706_小榄龙山学习中心'), { name: null, no: null });
-  assert.deepEqual(parseBonusStaff('USE000000104838_莫乔汐'), { name: '莫乔汐', no: null });
+  assert.deepEqual(parseBonusStaff('USE000000104838_王老师(X103755)'), { name: '王老师', no: 'X103755' });
+  assert.deepEqual(parseBonusStaff('ORG_DEMO_示例学习中心'), { name: null, no: null });
+  assert.deepEqual(parseBonusStaff('USE000000104838_王老师'), { name: '王老师', no: null });
   assert.deepEqual(parseBonusStaff(null), { name: null, no: null });
 });
 
 test('normalizeBonusRow：金额、产品、合同类型与总业绩口径', () => {
   const row = normalizeBonusRow(
     {
-      bonusStaffId: 'USE000000104838_莫乔汐(X103755)',
-      campusId: 'ORG0000000706_小榄龙山学习中心',
-      signStaffName: '黄汉浜',
-      signStaffOrganization: '小榄龙山学习中心',
-      studentId: '王雪晴',
+      bonusStaffId: 'USE000000104838_王老师(X103755)',
+      campusId: 'DEMO_示例学习中心',
+      signStaffName: '签约老师',
+      signStaffOrganization: '示例学习中心',
+      studentId: '学生甲',
       gradeName: '初三',
       contractType: 'RE_CONTRACT',
       productType: 'ONE_ON_ONE_COURSE',
@@ -73,10 +73,10 @@ test('normalizeBonusRow：金额、产品、合同类型与总业绩口径', () 
     },
     0,
   );
-  assert.equal(row.person, '莫乔汐');
+  assert.equal(row.person, '王老师');
   assert.equal(row.personNo, 'X103755');
-  assert.equal(row.campus, '小榄龙山学习中心');
-  assert.equal(row.student, '王雪晴');
+  assert.equal(row.campus, '示例学习中心');
+  assert.equal(row.student, '学生甲');
   assert.equal(row.contractType, '续费合同');
   assert.equal(row.productType, '一对一');
   assert.equal(row.newAmount, 0);
@@ -114,7 +114,7 @@ test('fetchBossMonth 分页取全量，并带上 USER/blCampusId 这两个必填
     assert.equal(seen.length, 2, '999 + 201 两页');
     assert.ok(seen[0].startsWith(BOSS_BASE + '/ReportAction/getContractBonusStaff.do?'));
     assert.match(seen[0], /basicOperationQueryLevelType=USER/);
-    assert.match(seen[0], /blCampusId=ORG0000000706/);
+    assert.match(seen[0], /blCampusId=ORG_DEMO/);
     assert.match(seen[0], /rows=999/);
     assert.match(seen[1], /page=2/);
   } finally {
@@ -181,7 +181,7 @@ test('bossDepositWindow：12 月报告取 10-01~11-30 建的券（北京时间�
 test('normalizeDepositRow：状态码翻译成中文，多值学生字段拆开去重', () => {
   const row = normalizeDepositRow(
     {
-      createUserName: '郑淼林',
+      createUserName: '学管乙',
       purchaseOrderAmount: '500',
       purchaseOrderCreateTime: '2026-11-20 10:00:00',
       couponStatus: 1,
@@ -196,7 +196,7 @@ test('normalizeDepositRow：状态码翻译成中文，多值学生字段拆开�
     },
     0,
   );
-  assert.equal(row.employee, '郑淼林');
+  assert.equal(row.employee, '学管乙');
   assert.equal(row.amount, 500);
   assert.equal(row.createdAt, '2026-11-20 10:00:00');
   assert.equal(row.useStatus, '已使用', 'couponStatus=1 → 已使用');
@@ -216,7 +216,7 @@ test('fetchBossDepositCoupons：POST 分页取定金券，带上建券窗口与 
   const calls: Array<{ url: string; body: any }> = [];
   const make = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
-      createUserName: '郑淼林',
+      createUserName: '学管乙',
       purchaseOrderAmount: 500,
       purchaseOrderCreateTime: '2026-11-01 10:00:00',
       couponStatus: 0,

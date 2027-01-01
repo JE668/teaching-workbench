@@ -32,8 +32,8 @@ test('学管业绩只解析真实模板主表，在主表合计处停止', async
 test('学管业绩在学习中心汇总行停止，并跳过主表内空行', () => {
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet('学管业绩统计表');
-  worksheet.getCell('A5').value = '学管甲';
-  worksheet.getCell('A7').value = '学管乙';
+  worksheet.getCell('A5').value = '学管乙';
+  worksheet.getCell('A7').value = '学管甲';
   worksheet.getCell('A8').value = '学习中心';
   worksheet.getCell('A9').value = '年级-续生率统计';
 
@@ -41,7 +41,7 @@ test('学管业绩在学习中心汇总行停止，并跳过主表内空行', ()
 
   assert.deepEqual(
     rows.map((row) => row.managerName),
-    ['学管甲', '学管乙'],
+    ['学管乙', '学管甲'],
   );
   assert.deepEqual(
     rows.map((row) => row.sourceRow),

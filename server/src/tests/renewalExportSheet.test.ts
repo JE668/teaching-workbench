@@ -69,7 +69,7 @@ function buildExportWorkbook(): ExcelJS.Workbook {
     wsX.getRow(r).getCell(8).value = row[1];
     wsX.getRow(r).getCell(9).value = row[0];
     wsX.getRow(r).getCell(10).value = '高三';
-    wsX.getRow(r).getCell(11).value = '郑淼林';
+    wsX.getRow(r).getCell(11).value = '学管乙';
     wsX.getRow(r).getCell(14).value = '理综组';
     wsX.getRow(r).getCell(15).value = row[2];
     wsX.getRow(r).getCell(16).value = row[4];
@@ -112,7 +112,7 @@ function buildExportWorkbook(): ExcelJS.Workbook {
   ];
   funnelRows.forEach((row, i) => {
     const r = 2 + i;
-    wsR.getRow(r).getCell(5).value = '郑淼林';
+    wsR.getRow(r).getCell(5).value = '学管乙';
     wsR.getRow(r).getCell(8).value = row[0];
     wsR.getRow(r).getCell(9).value = row[1];
     wsR.getRow(r).getCell(10).value = '高三';
@@ -148,7 +148,7 @@ test('续科率导出逐科次解析，学生ID 每条都在', () => {
   );
   assert.equal(rows[0].subjectRenewed, 1, '数学这一科标了是');
   assert.equal(rows[1].subjectRenewed, 0, '英语这一科标了否');
-  assert.equal(rows[0].manager, '郑淼林');
+  assert.equal(rows[0].manager, '学管乙');
   assert.equal(rows[0].remainingHours, 12);
 });
 

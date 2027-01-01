@@ -99,12 +99,12 @@ describe('用户偏好', () => {
   test('评课人签名：可保存、可清空、超长截断', async () => {
     const ok = await req('PUT', '/api/auth/preferences', {
       token,
-      body: { signature: '  周江凌  ' },
+      body: { signature: '  李老师  ' },
     });
-    assert.equal(ok.body.preferences.signature, '周江凌', '应去掉首尾空白');
+    assert.equal(ok.body.preferences.signature, '李老师', '应去掉首尾空白');
 
     const read = await req('GET', '/api/auth/preferences', { token });
-    assert.equal(read.body.preferences.signature, '周江凌');
+    assert.equal(read.body.preferences.signature, '李老师');
 
     // 清空 → 空字符串（导出时回落登录用户名）
     const cleared = await req('PUT', '/api/auth/preferences', { token, body: { signature: '' } });
@@ -125,10 +125,10 @@ describe('用户偏好', () => {
   });
 
   test('非法签名类型不会写入奇怪的值', async () => {
-    await req('PUT', '/api/auth/preferences', { token, body: { signature: '周江凌' } });
-    for (const bad of [123, null, ['周江凌'], { name: 'x' }]) {
+    await req('PUT', '/api/auth/preferences', { token, body: { signature: '李老师' } });
+    for (const bad of [123, null, ['李老师'], { name: 'x' }]) {
       const res = await req('PUT', '/api/auth/preferences', { token, body: { signature: bad } });
-      assert.equal(res.body.preferences.signature, '周江凌', '非字符串不应覆盖原值');
+      assert.equal(res.body.preferences.signature, '李老师', '非字符串不应覆盖原值');
     }
   });
 

@@ -35,7 +35,7 @@ test('已催记录按天保存：勾上、可改备注、取消后删除', () =>
     studentId: 'S1',
     studentName: '张三',
     kind: 'hours',
-    owner: '郑淼林',
+    owner: '学管乙',
   });
   assert(saved);
   assert.equal(saved.studentName, '张三');

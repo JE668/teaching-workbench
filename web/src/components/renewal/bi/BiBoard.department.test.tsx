@@ -56,7 +56,7 @@ function overviewFor(department: string) {
         { name: '学习规划部', cashflow: 142949, contracts: 4, persons: 14, personalized: 62600, inferred: true },
       ],
       personDepartments: [
-        { person: '郑淼林', department: '学习管理部', source: 'role' as const, cashflow: 1231580 },
+        { person: '学管乙', department: '学习管理部', source: 'role' as const, cashflow: 1231580 },
         { person: '朱丽燕', department: '学习规划部', source: 'role' as const, cashflow: 63628 },
       ],
       total: planning ? 142949 : 3459105,
@@ -89,7 +89,7 @@ function overviewFor(department: string) {
           ]
         : [
             {
-              manager: '郑淼林',
+              manager: '学管乙',
               cashflow: 1231580,
               task: 900000,
               completion: 136.84,
@@ -182,7 +182,7 @@ describe('续费看板 · 归属部门', () => {
       {
         studentId: 'S1',
         studentName: '甲',
-        managerName: '郑淼林',
+        managerName: '学管乙',
         grade: '初一',
         courseProduct: '1对1',
         enrollDays: 10,
@@ -194,7 +194,7 @@ describe('续费看板 · 归属部门', () => {
       {
         studentId: 'S2',
         studentName: '乙',
-        managerName: '郑淼林',
+        managerName: '学管乙',
         grade: '初二',
         courseProduct: '1对1',
         enrollDays: 10,
@@ -212,9 +212,9 @@ describe('续费看板 · 归属部门', () => {
 
   it('续生榜默认只显示学管名册，可手动切回全部人员', async () => {
     const data = overviewFor('学习管理部') as unknown as BiOverview;
-    data.funnel.managerRoster = ['郑淼林'];
+    data.funnel.managerRoster = ['学管乙'];
     data.funnel.byManager = [
-      { key: '郑淼林', base: 50, renewed: 40, rate: 80 },
+      { key: '学管乙', base: 50, renewed: 40, rate: 80 },
       { key: '外区顾问', base: 10, renewed: 9, rate: 90 },
     ];
     get.mockImplementation((path: string) => {
@@ -222,7 +222,7 @@ describe('续费看板 · 归属部门', () => {
       return Promise.resolve({ rows: [], overview: { rows: [] } });
     });
     render(<BiBoard reportId={9} view="funnel" />);
-    expect((await screen.findAllByText('郑淼林')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('学管乙')).length).toBeGreaterThan(0);
     expect(screen.queryByText('外区顾问')).toBeNull();
     expect(screen.getByText(/已隐藏 \d+ 位非学管名册人员/)).toBeInTheDocument();
 
@@ -241,7 +241,7 @@ describe('续费看板 · 归属部门', () => {
       {
         studentId: 'S1',
         studentName: '甲',
-        managerName: '郑淼林',
+        managerName: '学管乙',
         grade: '初一',
         courseProduct: '1对1',
         enrollDays: 10,
@@ -253,7 +253,7 @@ describe('续费看板 · 归属部门', () => {
       {
         studentId: 'S2',
         studentName: '乙',
-        managerName: '郑淼林',
+        managerName: '学管乙',
         grade: '初二',
         courseProduct: '1对1',
         enrollDays: 10,
@@ -314,16 +314,16 @@ describe('续费看板 · 归属部门', () => {
 
   it('学管交叉热力图默认只看学管名册，非学管不能借 byManager 混进学管看板', async () => {
     const data = overviewFor('学习管理部') as unknown as BiOverview;
-    data.funnel.managerRoster = ['郑淼林'];
+    data.funnel.managerRoster = ['学管乙'];
     data.funnel.byManager = [
-      { key: '郑淼林', base: 1, renewed: 1, rate: 100 },
+      { key: '学管乙', base: 1, renewed: 1, rate: 100 },
       { key: '外区顾问', base: 1, renewed: 1, rate: 100 },
     ];
     const students = [
       {
         studentId: 'S1',
         studentName: '甲',
-        managerName: '郑淼林',
+        managerName: '学管乙',
         grade: '初一',
         courseProduct: '1对1',
         enrollDays: 10,
@@ -358,7 +358,7 @@ describe('续费看板 · 归属部门', () => {
     render(<BiBoard reportId={9} view="funnel" />);
     const grade = await screen.findByTestId('manager-grade-matrix');
     const hours = screen.getByTestId('manager-hours-matrix');
-    expect(grade.textContent).toContain('郑淼林');
+    expect(grade.textContent).toContain('学管乙');
     expect(grade.textContent).not.toContain('外区顾问');
     expect(hours.textContent).not.toContain('外区顾问');
 
