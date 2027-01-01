@@ -25,6 +25,8 @@ import {
   toCssColor,
   splitTeacherCell,
   pickScheduleSheet,
+  parseGroupClassGrid,
+  pickGroupClassSheet,
 } from '../renewal/winterSchedule.js';
 import type { RangeCell } from '../renewal/winterSchedule.js';
 import { initRenewalDb } from '../renewal/db.js';
@@ -651,5 +653,59 @@ describe('课表改进（m09039）', () => {
       { stage: 'auto', name: '自动识别子表', fileId: 'F1', sheetId: 0, enabled: true },
     ]);
     assert.equal(saved[0].sheetId, 0);
+  });
+});
+
+describe('小组课子表（parseGroupClassGrid）', () => {
+  test('按年级分段解析班型/老师/时间/课室/学生', () => {
+    const grid: string[][] = [];
+    const put = (r: number, c: number, v: string) => {
+      if (!grid[r]) grid[r] = [];
+      grid[r][c] = v;
+    };
+    put(0, 0, '班型');
+    put(1, 0, '学管师');
+    put(3, 0, '高三');
+    put(4, 0, '科目');
+    put(4, 1, '老师');
+    put(4, 2, '上课日期');
+    put(4, 3, '上课时间');
+    put(4, 4, '课室');
+    put(4, 5, '学生1');
+    put(5, 0, '3-数学基础');
+    put(5, 1, '梁老师');
+    put(5, 2, '周日');
+    put(5, 3, '08:00-10:00');
+    put(5, 4, '小组课室2');
+    put(5, 5, '学生甲');
+    put(5, 6, '学生乙');
+    put(9, 0, '高一');
+    put(10, 0, '科目');
+    put(11, 0, '1-物理-提高');
+    put(11, 1, '周老师');
+    put(11, 2, '周六');
+    put(11, 3, '17:00-19:00');
+    put(11, 4, '小组课室1');
+    put(11, 5, '学生丙');
+    const classes = parseGroupClassGrid(grid);
+    assert.equal(classes.length, 2);
+    assert.equal(classes[0].grade, '高三');
+    assert.equal(classes[0].name, '3-数学基础');
+    assert.equal(classes[0].teacher, '梁老师');
+    assert.equal(classes[0].time, '08:00-10:00');
+    assert.deepEqual(classes[0].students, ['学生甲', '学生乙']);
+    assert.equal(classes[1].grade, '高一');
+    assert.equal(classes[1].name, '1-物理-提高');
+    assert.deepEqual(classes[1].students, ['学生丙']);
+  });
+
+  test('pickGroupClassSheet 选名称含小组课的可见非空子表', () => {
+    const sheets = [
+      { sheetId: 15, sheetName: '学生明细', isVisible: true, isEmpty: false },
+      { sheetId: 23, sheetName: '小组课', isVisible: true, isEmpty: false },
+      { sheetId: 37, sheetName: '晚辅安排', isVisible: false, isEmpty: true },
+    ];
+    assert.equal(pickGroupClassSheet(sheets), 23);
+    assert.equal(pickGroupClassSheet([sheets[0]]), undefined);
   });
 });

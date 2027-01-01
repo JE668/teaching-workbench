@@ -61,6 +61,18 @@ interface ScheduleGrid {
   stageLabels?: string[];
   teachers: GridTeacher[];
   managers?: ManagerLegend[];
+  /** 原表独立的「小组课」子表（秋季/寒假各一张，可选）。 */
+  groupClasses?: GroupClass[];
+}
+
+interface GroupClass {
+  grade?: string;
+  name: string;
+  teacher: string;
+  date?: string;
+  time?: string;
+  room?: string;
+  students: string[];
 }
 interface ScheduleResponse {
   rows: ScheduleRow[];
@@ -547,6 +559,9 @@ export default function ScheduleView() {
               ) : (
                 filteredGridTeachers.map((t) => <GridTeacherCard key={t.teacher} teacher={t} grid={grid} />)
               )}
+              {grid.groupClasses && grid.groupClasses.length > 0 && (
+                <GroupClassSection groupClasses={grid.groupClasses} search={search} group={group} teacher={teacher} />
+              )}
             </div>
           ) : filtered.length === 0 ? (
             <div className="py-16 text-center text-sm text-slate-500">暂无课表数据</div>
@@ -709,6 +724,75 @@ function managerOfColor(color: string | undefined, grid: ScheduleGrid): string {
   if (!color) return '';
   const hit = (grid.managers ?? []).find((m) => m.css.toLowerCase() === color.toLowerCase());
   return hit ? ' · 学管：' + hit.manager : '';
+}
+
+/** 小组课分区：原表独立子表里的班型 + 老师 + 时间 + 学生名单。 */
+function GroupClassSection({
+  groupClasses,
+  search,
+  group,
+  teacher,
+}: {
+  groupClasses: GroupClass[];
+  search: string;
+  group: string;
+  teacher: string;
+}) {
+  const q = search.trim().toLowerCase();
+  const shown = groupClasses.filter((c) => {
+    if (teacher && c.teacher !== teacher) return false;
+    if (group && !(c.name || '').includes(group)) return false;
+    if (!q) return true;
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.teacher.toLowerCase().includes(q) ||
+      (c.room ?? '').toLowerCase().includes(q) ||
+      c.students.some((s) => s.toLowerCase().includes(q))
+    );
+  });
+  if (shown.length === 0) return null;
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/70 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
+        <span className="rounded-lg bg-violet-600 px-2 py-0.5 text-xs font-semibold text-white">小组课</span>
+        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{shown.length} 个班型</span>
+        <span className="text-xs text-slate-500">来自原表「小组课」子表</span>
+      </div>
+      <div className="overflow-x-auto p-4">
+        <table className="w-full min-w-[720px] border-collapse text-xs" aria-label="小组课安排">
+          <thead>
+            <tr className="bg-slate-50/70 dark:bg-slate-800/50">
+              {['年级', '班型', '老师', '上课日期', '上课时间', '课室', '学生'].map((h) => (
+                <th
+                  key={h}
+                  className="border border-slate-200 px-2 py-1.5 text-left font-semibold text-slate-500 dark:border-slate-700 dark:text-slate-300"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((c, i) => (
+              <tr key={c.name + i}>
+                <td className="border border-slate-200 px-2 py-1.5 dark:border-slate-700">{c.grade ?? ''}</td>
+                <td className="border border-slate-200 px-2 py-1.5 font-medium text-violet-700 dark:border-slate-700 dark:text-violet-200">
+                  {c.name}
+                </td>
+                <td className="border border-slate-200 px-2 py-1.5 dark:border-slate-700">{c.teacher}</td>
+                <td className="border border-slate-200 px-2 py-1.5 dark:border-slate-700">{c.date ?? ''}</td>
+                <td className="border border-slate-200 px-2 py-1.5 dark:border-slate-700">{c.time ?? ''}</td>
+                <td className="border border-slate-200 px-2 py-1.5 dark:border-slate-700">{c.room ?? ''}</td>
+                <td className="border border-slate-200 px-2 py-1.5 dark:border-slate-700">
+                  {c.students.length > 0 ? c.students.join('、') : <span className="text-slate-400">暂无学生</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 /** 小组课命名：1-提高 / 2-基础，以及带科目的 1-物理-提高 / 3-数学基础。 */

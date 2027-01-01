@@ -151,6 +151,22 @@ export interface WinterScheduleGrid {
   teachers: WinterGridTeacher[];
   /** 学管 → 颜色图例（来自原表 row2/row3 学管色块）。 */
   managers: WinterManagerLegend[];
+  /** 原表独立的「小组课」子表（秋季/寒假各一张，可选）。 */
+  groupClasses?: WinterGroupClass[];
+}
+
+/** 原表「小组课」子表的一行：一个班型（如 1-数学-提高）+ 老师 + 时间 + 学生名单。 */
+export interface WinterGroupClass {
+  /** 年级段（高三/高二/高一/初三…），原表按年级分段。 */
+  grade?: string;
+  /** 班型名，如 1-数学-提高 / 3-数学基础。 */
+  name: string;
+  teacher: string;
+  /** 上课日期（秋季是 周六/周日，寒假是 1.30-2.19 这样的区间）。 */
+  date?: string;
+  time?: string;
+  room?: string;
+  students: string[];
 }
 
 export interface WinterScheduleData {
@@ -781,6 +797,49 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
   return { dates, weekdays, holidays, stages, stageLabels, teachers, managers: extras.managers ?? [] };
 }
 
+/**
+ * 解析原表独立的「小组课」子表（秋季 sheetId 23 / 寒假 sheetId 20）。
+ * 结构：按年级分段（高三/高二/高一/初三…），每段一个表头行（科目|老师|上课日期|上课时间|课室|学生1..6），
+ * 数据行第 0 列是班型名（如 1-数学-提高 / 3-数学基础），第 1 列老师，第 2 列上课日期，第 3 列上课时间，第 4 列课室，第 5 列起学生。
+ */
+export function parseGroupClassGrid(grid: string[][]): WinterGroupClass[] {
+  const out: WinterGroupClass[] = [];
+  let grade = '';
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r] || [];
+    const cells = row.map((v) =>
+      String(v ?? '')
+        .replace(/\n/g, ' ')
+        .trim(),
+    );
+    if (cells[0] === '科目') continue;
+    const nonEmpty = cells.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
+    if (nonEmpty.length === 1 && /^(高[一二三]|初[一二三]|[一二三四五六]年级)$/.test(cells[0])) {
+      grade = cells[0];
+      continue;
+    }
+    if (!cells[0] || !/^[0-9一二三四五六七八九十]+-/.test(cells[0])) continue;
+    if (!cells[1] && !cells[3]) continue;
+    const students = cells.slice(5).filter((v) => v && !isNonStudentCell(v));
+    out.push({
+      grade: grade || undefined,
+      name: cells[0],
+      teacher: cells[1] || '',
+      date: cells[2] || undefined,
+      time: cells[3] || undefined,
+      room: cells[4] || undefined,
+      students,
+    });
+  }
+  return out;
+}
+
+/** 从子表列表里找出「小组课」子表（名称含 小组课 且可见非空）。 */
+export function pickGroupClassSheet(sheets: KdocsSheetInfo[]): number | undefined {
+  const hit = sheets.find((s) => !s.isEmpty && /小组课/.test(s.sheetName) && s.isVisible);
+  return hit?.sheetId;
+}
+
 /** 重建 grid（含合并单元格展开）+ 解析老师块。 */
 function buildGrid(rangeData: RangeCell[]): string[][] {
   const grid: string[][] = [];
@@ -1317,8 +1376,10 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
       }
       // sheetId 未显式配置（或不是合法正整数）时自动识别课表子表
       let sheetId = config.sheetId;
+      let allSheets: KdocsSheetInfo[] | null = null;
       if (!Number.isInteger(sheetId) || sheetId < 1) {
         const sheets = await fetchSheets(fileId);
+        allSheets = sheets;
         const picked = pickScheduleSheet(sheets);
         if (picked == null) throw new Error('文档中未找到可用的课表子表，请在「管理配置」里手动选择子表');
         sheetId = picked;
@@ -1345,6 +1406,18 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
         managers,
         details,
       });
+      // 原表若还有独立的「小组课」子表，一并读进来（失败不影响主课表）
+      try {
+        const sheets = allSheets ?? (await fetchSheets(fileId));
+        const groupSheetId = pickGroupClassSheet(sheets);
+        if (groupSheetId != null) {
+          const groupRange = await fetchGridChunked(fileId, groupSheetId, 'display');
+          const groupClasses = parseGroupClassGrid(buildGrid(groupRange));
+          if (groupClasses.length > 0) scheduleGrid.groupClasses = groupClasses;
+        }
+      } catch {
+        /* 小组课子表缺失或读取失败时忽略 */
+      }
       if (rows.length === 0) {
         const durationMs = Date.now() - startedAt;
         const message = config.name + '解析出 0 条排课记录，请检查文档结构与列位置';
