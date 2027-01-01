@@ -578,6 +578,16 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_winter_schedule_owner ON winter_schedule(owner_id);
   CREATE INDEX IF NOT EXISTS idx_winter_schedule_student ON winter_schedule(owner_id, student, subject);
+  -- 寒假课表原表结构快照：一行 = 一个阶段的完整网格（日期轴 + 老师×时段×日期）。
+  -- 与 winter_schedule 三元组并存：三元组供奖金分配，网格供页面按原表展示。
+  CREATE TABLE IF NOT EXISTS winter_schedule_grid (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    stage TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    fetched_at TEXT NOT NULL DEFAULT (datetime('now', '+8 hours')),
+    UNIQUE(owner_id, stage)
+  );
   -- 多阶段课表配置（秋季/寒假等）：阶段 → 金山文档 file_id/sheet_id/链接。
   CREATE TABLE IF NOT EXISTS winter_schedule_config (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

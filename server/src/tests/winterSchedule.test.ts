@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   explainKdocsCliFailure,
+  parseWinterScheduleGrid,
   parseWinterSchedule,
   redactWinterConfigs,
   resolveKdocsCli,
@@ -126,6 +127,90 @@ describe('parseWinterSchedule', () => {
     const c = rows.find((r) => r.student === '学生C');
     assert.ok(c);
     assert.ok(['物理', '化学'].includes(c.subject), '班型行回退主科应取众数，实际: ' + c.subject);
+  });
+});
+
+/** 构造含表头/日期轴的网格，便于断言原表结构解析。 */
+function makeScheduleGrid(): string[][] {
+  const grid: string[][] = [];
+  const put = (r: number, c: number, v: string): void => {
+    if (!grid[r]) grid[r] = [];
+    grid[r][c] = v;
+  };
+  // 表头
+  put(3, 13, 'A段 集中公办小初');
+  put(3, 14, 'A段 集中公办小初');
+  put(3, 15, 'B段 高三优先/高中');
+  put(4, 13, '周一');
+  put(4, 14, '周二');
+  put(4, 15, '除夕');
+  put(5, 13, '1/18');
+  put(5, 14, '1/19');
+  put(5, 15, '2/4');
+  put(4, 10, '老师');
+  put(4, 12, '时间');
+  // 老师块：row6-11（6 个时段），row12 空行分隔
+  put(6, 10, '数学\n罗老师\n(科组长)');
+  put(6, 11, '高三数学');
+  put(6, 12, '08:00-10:00');
+  put(6, 13, '余一');
+  put(6, 14, '余一');
+  put(6, 15, '陈二');
+  put(6, 0, '雷三');
+  put(6, 1, '高三 3');
+  put(6, 2, '三-数学-基础');
+  put(6, 3, ' 8');
+  put(7, 10, '数学\n罗老师\n(科组长)');
+  put(7, 11, '限4段');
+  put(7, 12, '10:00-12:00');
+  put(7, 13, '');
+  put(7, 14, '');
+  put(7, 15, '');
+  // 第二位老师
+  put(13, 10, '物理\n周老师');
+  put(13, 11, '高二物理');
+  put(13, 12, '13:00-15:00');
+  put(13, 13, '学生B');
+  put(13, 14, '');
+  put(13, 15, '');
+  return grid;
+}
+
+describe('parseWinterScheduleGrid', () => {
+  test('解析日期轴、阶段与节日', () => {
+    const g = parseWinterScheduleGrid(makeScheduleGrid());
+    assert.deepEqual(g.dates, ['1/18', '1/19', '2/4']);
+    assert.deepEqual(g.weekdays, ['周一', '周二', '除夕']);
+    assert.deepEqual(g.holidays, ['除夕']);
+    assert.deepEqual(g.stages, ['A段 集中公办小初', 'B段 高三优先/高中']);
+  });
+
+  test('老师块按时段×日期展开，保留课程类型与在读学生', () => {
+    const g = parseWinterScheduleGrid(makeScheduleGrid());
+    assert.equal(g.teachers.length, 2);
+    const math = g.teachers.find((t) => t.teacher.includes('罗老师'));
+    assert.ok(math);
+    assert.equal(math.subject, '数学');
+    assert.equal(math.slots.length, 2);
+    assert.equal(math.slots[0].time, '08:00-10:00');
+    assert.equal(math.slots[0].courseType, '高三数学');
+    assert.deepEqual(math.slots[0].cells, ['余一', '余一', '陈二']);
+    assert.equal(math.slots[1].time, '10:00-12:00');
+    assert.equal(math.sessions, 3);
+    // 在读学生名单：雷三 带年级，班级占位名被过滤
+    assert.deepEqual(math.students, [{ name: '雷三', grade: '高三 3' }]);
+    // 第二位老师
+    const phys = g.teachers.find((t) => t.teacher.includes('周老师'));
+    assert.ok(phys);
+    assert.equal(phys.subject, '物理');
+    assert.equal(phys.slots[0].cells[0], '学生B');
+    assert.equal(phys.slots[0].cells[1], '');
+  });
+
+  test('无日期表头时返回空 teachers', () => {
+    const g = parseWinterScheduleGrid(makeGrid({ '6:10': '数学 罗老师' }));
+    assert.equal(g.teachers.length, 0);
+    assert.deepEqual(g.dates, []);
   });
 });
 

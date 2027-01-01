@@ -32,6 +32,49 @@ export interface WinterScheduleRow {
   stage?: string;
 }
 
+/** 原表结构的一个老师块：6 个时段行 × 37 个日期列。 */
+export interface WinterGridTeacher {
+  /** 老师显示名（原文，含换行归一）。 */
+  teacher: string;
+  /** 老师主科（用于筛选/着色）。 */
+  subject: string;
+  /** 时段行（按原表顺序，固定 6 行）。 */
+  slots: WinterGridSlot[];
+  /** 该老师负责的在读学生（左侧名单，去重）。 */
+  students: WinterGridStudent[];
+  /** 该老师课次总数（有课的日期-时段格数）。 */
+  sessions: number;
+}
+
+export interface WinterGridSlot {
+  /** 时段文案，如 08:00-10:00。 */
+  time: string;
+  /** 该行可教科目/班型原文（原表 col11）。 */
+  courseType: string;
+  /** 与 dates 等长：每列的学生（空字符串 = 无课；多人用 、 连接）。 */
+  cells: string[];
+}
+
+export interface WinterGridStudent {
+  name: string;
+  grade: string;
+}
+
+/** 原表结构的完整课表：日期轴 + 老师块。 */
+export interface WinterScheduleGrid {
+  dates: string[];
+  weekdays: string[];
+  holidays: string[];
+  stages: string[];
+  teachers: WinterGridTeacher[];
+}
+
+export interface WinterScheduleData {
+  rows: WinterScheduleRow[];
+  fetchedAt: string | null;
+  grid: WinterScheduleGrid | null;
+}
+
 export interface WinterStageConfig {
   stage: string;
   name: string;
@@ -135,6 +178,140 @@ interface RangeCell {
   rowTo: number;
   colFrom: number;
   colTo: number;
+}
+
+const TIME_SLOT_RE = /^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/;
+const DATE_HEADER_RE = /^\d{1,2}\/\d{1,2}$/;
+
+/** 归一老师名：去掉换行与多余空白。 */
+function normalizeTeacherName(raw: string): string {
+  return String(raw || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** 班级占位名（如 三-数学-基础 / 1-物理-提高），不是学生。 */
+function isClassPlaceholder(text: string): boolean {
+  return /^[一二三四五六七八九十0-9]+-[\u4e00-\u9fa5]+-/.test(text);
+}
+
+/**
+ * 按原表结构解析课表：日期轴 + 老师块（时段 × 日期 → 学生）。
+ * 结构来自实际表格：
+ *   - row3 阶段标签（小初期末考 / A段 / 新年快乐 / C段 …）
+ *   - row4 星期与农历节日，row5 日期（1/18 … 2/23）
+ *   - row6 起每位老师占若干行，col10 老师、col11 可教科目/班型、col12 时段、col13+ 日期列
+ * 解析失败（无日期表头）返回空 teachers，不影响三元组解析。
+ */
+export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
+  const dates: string[] = [];
+  const dateCols: number[] = [];
+  const dateRow = grid[5] || [];
+  for (let c = 0; c < dateRow.length; c++) {
+    const text = String(dateRow[c] || '').trim();
+    if (DATE_HEADER_RE.test(text)) {
+      dates.push(text);
+      dateCols.push(c);
+    }
+  }
+  const weekdayRow = grid[4] || [];
+  const weekdays: string[] = [];
+  const holidays: string[] = [];
+  for (const c of dateCols) {
+    const w = String(weekdayRow[c] || '').trim();
+    weekdays.push(w);
+    // 农历节日/节气（非 周一~周日）单独记录，供前端标注
+    if (w && !/^周[一二三四五六日天]$/.test(w)) holidays.push(w);
+  }
+  const stageRow = grid[3] || [];
+  const stages: string[] = [];
+  for (const c of dateCols) {
+    const s = String(stageRow[c] || '').trim();
+    if (s && stages[stages.length - 1] !== s) stages.push(s);
+  }
+
+  // 表头行：含「老师」或「时间」
+  let headerRow = 5;
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r] || [];
+    if (
+      normalizeTeacherName(String(row[10] || '')) === '老师' ||
+      normalizeTeacherName(String(row[12] || '')) === '时间'
+    ) {
+      headerRow = r;
+      break;
+    }
+  }
+  const startRow = headerRow + 1;
+  const HEADER_TEXTS = new Set(['老师', '时间', '在读学生', '春季学生', '年级']);
+
+  // 连续行按老师名分组（col10 合并单元格展开后同一老师连续出现）
+  const blocks: Array<{ teacher: string; rowFrom: number; rowTo: number }> = [];
+  for (let r = startRow; r < grid.length; r++) {
+    const row = grid[r] || [];
+    const teacher = normalizeTeacherName(String(row[10] || ''));
+    if (!teacher || HEADER_TEXTS.has(teacher)) continue;
+    const last = blocks[blocks.length - 1];
+    if (last && last.teacher === teacher && r === last.rowTo + 1) {
+      last.rowTo = r;
+    } else {
+      blocks.push({ teacher, rowFrom: r, rowTo: r });
+    }
+  }
+
+  // 同名老师可能分多块（跨页/跨段），合并
+  const byTeacher = new Map<string, { teacher: string; rows: number[] }>();
+  for (const b of blocks) {
+    const entry = byTeacher.get(b.teacher) ?? { teacher: b.teacher, rows: [] };
+    for (let r = b.rowFrom; r <= b.rowTo; r++) entry.rows.push(r);
+    byTeacher.set(b.teacher, entry);
+  }
+
+  const teachers: WinterGridTeacher[] = [];
+  for (const entry of byTeacher.values()) {
+    const mainCounts: Record<string, number> = {};
+    for (const r of entry.rows) {
+      const subj = subjectOf(String((grid[r] || [])[11] || ''));
+      if (subj) mainCounts[subj] = (mainCounts[subj] || 0) + 1;
+    }
+    const top = Object.entries(mainCounts).sort((a, b) => b[1] - a[1])[0];
+    const subject = top ? top[0] : normalizeTeacherName(entry.teacher).split(' ')[0] || '';
+
+    const slots: WinterGridSlot[] = [];
+    const studentMap = new Map<string, string>();
+    let sessions = 0;
+    for (const r of entry.rows) {
+      const row = grid[r] || [];
+      const time = normalizeTeacherName(String(row[12] || ''));
+      const courseType = String(row[11] || '')
+        .replace(/\n/g, ' ')
+        .trim();
+      // 左侧在读/春季学生名单（偶数列=姓名，奇数列=年级）
+      for (let c = 0; c <= 8; c += 2) {
+        const name = String(row[c] || '').trim();
+        if (!name || isClassPlaceholder(name) || HEADER_TEXTS.has(name.replace(/\n/g, ''))) continue;
+        if (!studentMap.has(name)) studentMap.set(name, String(row[c + 1] || '').trim());
+      }
+      if (!TIME_SLOT_RE.test(time)) continue;
+      const cells = dateCols.map((c) =>
+        String(row[c] || '')
+          .replace(/\n/g, ' ')
+          .trim(),
+      );
+      sessions += cells.filter(Boolean).length;
+      slots.push({ time, courseType, cells });
+    }
+    if (slots.length === 0 && studentMap.size === 0) continue;
+    teachers.push({
+      teacher: entry.teacher,
+      subject,
+      slots,
+      students: [...studentMap.entries()].map(([name, grade]) => ({ name, grade })),
+      sessions,
+    });
+  }
+  teachers.sort((a, b) => a.teacher.localeCompare(b.teacher, 'zh'));
+  return { dates, weekdays, holidays, stages, teachers };
 }
 
 /** 重建 grid（含合并单元格展开）+ 解析老师块。 */
@@ -344,6 +521,35 @@ function emptyResult(status: WinterSyncStatus, message: string, durationMs: numb
   return { status, rows: 0, teachers: 0, students: 0, fetchedAt: null, durationMs, message };
 }
 
+/** 写原表结构网格快照（整阶段替换）。 */
+function writeWinterGrid(userId: number, stage: string, scheduleGrid: WinterScheduleGrid, fetchedAt: string): void {
+  if (scheduleGrid.teachers.length === 0) return;
+  renewalDb
+    .prepare(
+      `INSERT INTO winter_schedule_grid (owner_id, stage, payload, fetched_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(owner_id, stage) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`,
+    )
+    .run(userId, stage, JSON.stringify(scheduleGrid), fetchedAt);
+}
+
+/** 读原表结构网格快照（无则 null）。 */
+function readWinterGrid(userId: number, stage?: string): WinterScheduleGrid | null {
+  const row = stage
+    ? (renewalDb
+        .prepare('SELECT payload FROM winter_schedule_grid WHERE owner_id = ? AND stage = ?')
+        .get(userId, stage) as { payload: string } | undefined)
+    : (renewalDb
+        .prepare('SELECT payload FROM winter_schedule_grid WHERE owner_id = ? ORDER BY fetched_at DESC LIMIT 1')
+        .get(userId) as { payload: string } | undefined);
+  if (!row) return null;
+  try {
+    return JSON.parse(row.payload) as WinterScheduleGrid;
+  } catch {
+    return null;
+  }
+}
+
 interface StageConfigRow {
   stage: string;
   name: string;
@@ -447,6 +653,7 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
       const rangeData = await fetchGrid(config.fileId, config.sheetId);
       const grid = buildGrid(rangeData);
       const rows = parseWinterSchedule(grid);
+      const scheduleGrid = parseWinterScheduleGrid(grid);
       if (rows.length === 0) {
         const durationMs = Date.now() - startedAt;
         const message = config.name + '解析出 0 条排课记录，请检查文档结构与列位置';
@@ -455,6 +662,7 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
       }
       const fetchedAt = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
       writeWinterSchedule(userId, cfg, rows, fetchedAt, config.fileId);
+      writeWinterGrid(userId, cfg, scheduleGrid, fetchedAt);
       const durationMs = Date.now() - startedAt;
       const teachers = new Set(rows.map((r) => r.teacher)).size;
       const students = new Set(rows.map((r) => r.student)).size;
@@ -486,10 +694,7 @@ function config_name_or(stage: string): string {
 }
 
 /** 读当前用户课表（最新一版）；stage 缺省返回全部阶段，stage 指定则只返回该阶段。 */
-export function getWinterSchedule(
-  userId: number,
-  stage?: string,
-): { rows: WinterScheduleRow[]; fetchedAt: string | null } {
+export function getWinterSchedule(userId: number, stage?: string): WinterScheduleData {
   const where = stage ? 'WHERE owner_id = ? AND stage = ?' : 'WHERE owner_id = ?';
   const params: (string | number)[] = stage ? [userId, stage] : [userId];
   const rows = renewalDb
@@ -518,6 +723,7 @@ export function getWinterSchedule(
       stage: r.stage,
     })),
     fetchedAt,
+    grid: readWinterGrid(userId, stage),
   };
 }
 

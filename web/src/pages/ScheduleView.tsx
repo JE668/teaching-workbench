@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarRange, Download, ExternalLink, RefreshCw, Search, Settings } from 'lucide-react';
+import { CalendarRange, Download, ExternalLink, RefreshCw, Search, Settings, Users } from 'lucide-react';
 import { api } from '../api/client';
 import { Card, CardBody } from '../components/ui/Card';
 import Modal from '../components/ui/Modal';
@@ -19,9 +19,33 @@ interface StageInfo {
   name: string;
   enabled: boolean;
 }
+interface GridSlot {
+  time: string;
+  courseType: string;
+  cells: string[];
+}
+interface GridStudent {
+  name: string;
+  grade: string;
+}
+interface GridTeacher {
+  teacher: string;
+  subject: string;
+  slots: GridSlot[];
+  students: GridStudent[];
+  sessions: number;
+}
+interface ScheduleGrid {
+  dates: string[];
+  weekdays: string[];
+  holidays: string[];
+  stages: string[];
+  teachers: GridTeacher[];
+}
 interface ScheduleResponse {
   rows: ScheduleRow[];
   fetchedAt: string | null;
+  grid?: ScheduleGrid | null;
 }
 interface ConfigResponse {
   configs: WinterStageConfig[];
@@ -39,6 +63,7 @@ export default function ScheduleView() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [rows, setRows] = useState<ScheduleRow[]>([]);
+  const [grid, setGrid] = useState<ScheduleGrid | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [stages, setStages] = useState<StageInfo[]>([]);
   const [stage, setStage] = useState<string>('winter');
@@ -64,6 +89,7 @@ export default function ScheduleView() {
         '/renewal/analytics/winter-schedule' + (stage ? '?stage=' + encodeURIComponent(stage) : ''),
       );
       setRows(res.rows ?? []);
+      setGrid(res.grid ?? null);
       setFetchedAt(res.fetchedAt ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : '课表加载失败');
@@ -168,8 +194,32 @@ export default function ScheduleView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, isAdmin]);
 
-  const subjects = useMemo(() => Array.from(new Set(rows.map((r) => r.subject))).sort(), [rows]);
-  const teachers = useMemo(() => Array.from(new Set(rows.map((r) => r.teacher))).sort(), [rows]);
+  const subjects = useMemo(() => {
+    const fromRows = rows.map((r) => r.subject);
+    const fromGrid = grid ? grid.teachers.map((t) => t.subject) : [];
+    return Array.from(new Set([...fromRows, ...fromGrid])).sort();
+  }, [rows, grid]);
+  const teachers = useMemo(() => {
+    const fromRows = rows.map((r) => r.teacher);
+    const fromGrid = grid ? grid.teachers.map((t) => t.teacher) : [];
+    return Array.from(new Set([...fromRows, ...fromGrid])).sort();
+  }, [rows, grid]);
+
+  const filteredGridTeachers = useMemo(() => {
+    if (!grid) return [];
+    const q = search.trim().toLowerCase();
+    return grid.teachers.filter((t) => {
+      if (subject && t.subject !== subject) return false;
+      if (teacher && t.teacher !== teacher) return false;
+      if (q) {
+        const inTeacher = t.teacher.toLowerCase().includes(q);
+        const inCells = t.slots.some((s) => s.cells.some((c) => c.toLowerCase().includes(q)));
+        const inStudents = t.students.some((s) => s.name.toLowerCase().includes(q));
+        if (!inTeacher && !inCells && !inStudents) return false;
+      }
+      return true;
+    });
+  }, [grid, subject, teacher, search]);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -182,24 +232,6 @@ export default function ScheduleView() {
       return true;
     });
   }, [rows, subject, teacher, search]);
-
-  // 按「老师 × 科目」聚合学生
-  const grouped = useMemo(() => {
-    const map = new Map<string, { teacher: string; subject: string; students: string[]; timeSlots: Set<string> }>();
-    for (const r of filtered) {
-      const key = r.teacher + '|' + r.subject;
-      const cur = map.get(key) ?? {
-        teacher: r.teacher,
-        subject: r.subject,
-        students: [],
-        timeSlots: new Set<string>(),
-      };
-      if (!cur.students.includes(r.student)) cur.students.push(r.student);
-      if (r.timeSlot) cur.timeSlots.add(r.timeSlot);
-      map.set(key, cur);
-    }
-    return Array.from(map.values()).sort((a, b) => a.teacher.localeCompare(b.teacher, 'zh'));
-  }, [filtered]);
 
   const exportCsv = () => {
     const columns: CsvColumn<ScheduleRow>[] = [
@@ -330,76 +362,27 @@ export default function ScheduleView() {
               ))}
             </select>
             <span className="text-xs text-slate-500">
-              共 {filtered.length} 条 · {grouped.length} 组老师×科目
+              {grid
+                ? '共 ' + grid.teachers.length + ' 位老师 · ' + grid.dates.length + ' 天'
+                : '共 ' + filtered.length + ' 条'}
             </span>
           </div>
           {loading ? (
             <div className="py-16 text-center text-sm text-slate-500">加载中…</div>
           ) : error ? (
             <div className="py-16 text-center text-sm text-rose-600">{error}</div>
+          ) : grid && grid.teachers.length > 0 ? (
+            <div className="mt-4 space-y-6">
+              {filteredGridTeachers.length === 0 ? (
+                <div className="py-12 text-center text-sm text-slate-500">没有匹配的老师</div>
+              ) : (
+                filteredGridTeachers.map((t) => <GridTeacherCard key={t.teacher} teacher={t} grid={grid} />)
+              )}
+            </div>
           ) : filtered.length === 0 ? (
             <div className="py-16 text-center text-sm text-slate-500">暂无课表数据</div>
           ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left text-xs table-enhance" aria-label="课表明细">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
-                    <th className="py-2 pr-3">老师</th>
-                    <th className="py-2 pr-3">科目</th>
-                    <th className="py-2 pr-3">学生（{filtered.length} 条）</th>
-                    <th className="py-2 pr-3">时段</th>
-                    <th className="py-2 pr-3">班型</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {grouped.map((g) => (
-                    <tr
-                      key={g.teacher + g.subject}
-                      className="border-b border-slate-100 align-top dark:border-slate-800"
-                    >
-                      <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-100">{g.teacher}</td>
-                      <td className="py-2.5 pr-3">
-                        <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
-                          {g.subject}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <div className="flex flex-wrap gap-1">
-                          {g.students.map((st) => (
-                            <span
-                              key={st}
-                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                            >
-                              {st}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
-                        {Array.from(g.timeSlots).sort().join('、') || '—'}
-                      </td>
-                      <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
-                        {new Set(
-                          filtered
-                            .filter((r) => r.teacher === g.teacher && r.subject === g.subject)
-                            .map((r) => r.classType)
-                            .filter(Boolean),
-                        ).size > 0
-                          ? Array.from(
-                              new Set(
-                                filtered
-                                  .filter((r) => r.teacher === g.teacher && r.subject === g.subject)
-                                  .map((r) => r.classType)
-                                  .filter(Boolean),
-                              ),
-                            ).join('、')
-                          : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <div className="py-16 text-center text-sm text-slate-500">课表尚未按原表结构解析，请重新同步</div>
           )}
         </CardBody>
       </Card>
@@ -519,6 +502,108 @@ export default function ScheduleView() {
           </div>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** 单个老师块：左侧在读学生名单 + 右侧 时段 × 日期 二维课表。 */
+function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: ScheduleGrid }) {
+  const { dates, weekdays } = grid;
+  const [focusDate, setFocusDate] = useState<string>('');
+  const focusIndex = focusDate ? dates.indexOf(focusDate) : -1;
+  const shownDates = focusIndex >= 0 ? [dates[focusIndex]] : dates;
+  const shownWeekdays = focusIndex >= 0 ? [weekdays[focusIndex]] : weekdays;
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/70 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
+        <span className="rounded-lg bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">
+          {teacher.subject || '—'}
+        </span>
+        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{teacher.teacher}</span>
+        <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+          <Users className="h-3.5 w-3.5" /> {teacher.students.length} 名学生 · {teacher.sessions} 次课
+        </span>
+        <div className="ml-auto flex items-center gap-1 text-xs">
+          <span className="text-slate-400">聚焦日期</span>
+          <select
+            value={focusDate}
+            onChange={(e) => setFocusDate(e.target.value)}
+            className="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900"
+          >
+            <option value="">全部 {dates.length} 天</option>
+            {dates.map((d, i) => (
+              <option key={d} value={d}>
+                {d} {weekdays[i] ?? ''}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="flex gap-4 overflow-x-auto p-4">
+        {teacher.students.length > 0 && (
+          <aside className="w-44 shrink-0">
+            <div className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">在读学生</div>
+            <ul className="space-y-1">
+              {teacher.students.map((s) => (
+                <li
+                  key={s.name}
+                  className="flex items-baseline justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-xs dark:bg-slate-800/60"
+                >
+                  <span className="font-medium text-slate-700 dark:text-slate-200">{s.name}</span>
+                  {s.grade && <span className="shrink-0 text-[10px] text-slate-400">{s.grade}</span>}
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+        <div className="min-w-0 flex-1">
+          <table className="w-full min-w-[900px] border-collapse text-xs" aria-label={teacher.teacher + ' 课表'}>
+            <thead>
+              <tr className="bg-slate-50/70 dark:bg-slate-800/50">
+                <th className="sticky left-0 z-10 border border-slate-200 bg-slate-50/95 px-2 py-1.5 text-left font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800">
+                  时间
+                </th>
+                {shownDates.map((d, i) => (
+                  <th
+                    key={d}
+                    className="border border-slate-200 px-1 py-1.5 text-center font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                  >
+                    <div>{d}</div>
+                    <div className="text-[10px] text-slate-400">{shownWeekdays[i] ?? ''}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {teacher.slots.map((slot) => (
+                <tr key={slot.time}>
+                  <th className="sticky left-0 z-10 border border-slate-200 bg-white/95 px-2 py-1 text-left align-top font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
+                    <div>{slot.time}</div>
+                    {slot.courseType && <div className="text-[10px] font-normal text-slate-400">{slot.courseType}</div>}
+                  </th>
+                  {(focusIndex >= 0 ? [focusIndex] : slot.cells.map((_, i) => i)).map((i) => {
+                    const cell = slot.cells[i] ?? '';
+                    return (
+                      <td
+                        key={i}
+                        title={cell || undefined}
+                        className={
+                          'border border-slate-200 px-1 py-1 text-center align-top dark:border-slate-700 ' +
+                          (cell
+                            ? 'bg-brand-50/70 font-medium text-brand-700 dark:bg-brand-900/20 dark:text-brand-200'
+                            : 'text-slate-300 dark:text-slate-600')
+                        }
+                      >
+                        {cell || '·'}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
