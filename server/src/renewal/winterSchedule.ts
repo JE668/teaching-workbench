@@ -63,6 +63,8 @@ export interface WinterGridSlot {
 
 export interface WinterGridStudent {
   name: string;
+  /** 小组课名（如 1-提高 / 2-基础 / 1-物理-提高），不是学生本人。 */
+  isGroup?: boolean;
   /** 学校简称（来自左侧名单年级列，如 迪茵/华辰），无则空。 */
   school?: string;
   /** 年级（如 高三/初二），来自左侧名单年级列。 */
@@ -128,8 +130,12 @@ function splitCellStudents(raw: string): string[] {
 function isNonStudentCell(text: string): boolean {
   const s = String(text || '').trim();
   if (!s) return true;
+  // 小组课名不是学生，但要在课表/名单里保留展示
+  if (isGroupClassName(s)) return false;
   if (isClassPlaceholder(s)) return true;
   if (/^\d+-[\u4e00-\u9fa5]+$/.test(s)) return true;
+  // 补课标记（补课-1 / 1-补课）
+  if (/^(补课-\d+|\d+-补课)$/.test(s)) return true;
   if (/^(刷题营|自习|答疑|晚辅|补考勤|新签|试听|体验|结课)$/.test(s)) return true;
   return false;
 }
@@ -251,6 +257,8 @@ function expandStudentName(raw: string): string[] {
       .map((x) => x.trim().replace(/^\s*一对二\s*/, ''))
       .filter((x) => x && /[一-龥]/.test(x));
   if (/^[一二三]-\d*[\u4e00-\u9fa5]*-/.test(s)) return [];
+  // 小组课名（1-提高 / 3-数学基础 / 1-物理-提高）不是学生，不进三元组
+  if (isGroupClassName(s)) return [];
   return [s];
 }
 
@@ -572,6 +580,15 @@ function isClassPlaceholder(text: string): boolean {
 }
 
 /**
+ * 小组课命名：原表用 1-提高 / 2-基础 这类写法，
+ * 以及带科目的 1-物理-提高 / 3-数学基础（小组课表里的写法）。
+ */
+export function isGroupClassName(text: string): boolean {
+  const s = String(text || '').trim();
+  return /^[一二三四五六七八九十0-9]+-(?:[\u4e00-\u9fa5]+-)?[\u4e00-\u9fa5]*(基础|提高)$/.test(s);
+}
+
+/**
  * 按原表结构解析课表：日期轴 + 老师块（时段 × 日期 → 学生）。
  * 结构来自实际表格：
  *   - row3 阶段标签（小初期末考 / A段 / 新年快乐 / C段 …）
@@ -731,6 +748,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
           const manager = detail?.manager || '';
           studentMap.set(name, {
             name,
+            isGroup: isGroupClassName(name) || undefined,
             school: info?.school || detail?.school || undefined,
             grade: info?.grade || detail?.grade || '',
             gradeRaw: info?.gradeRaw,

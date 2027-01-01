@@ -360,6 +360,8 @@ describe('parseWinterScheduleGrid', () => {
     grid[5][27] = '一对二 甲+乙';
     grid[6][25] = '袁维俊/袁维朗';
     grid[6][26] = '郭庭安家长';
+    grid[7][11] = '数学\n罗老师';
+    grid[7][13] = '13:00-14:30';
     grid[7][25] = '1-提高';
     grid[7][26] = '补课-1';
     grid[7][27] = '刷题营';
@@ -368,7 +370,11 @@ describe('parseWinterScheduleGrid', () => {
     assert.ok(math);
     const names = math.students.map((s) => s.name);
     for (const n of ['甲', '乙', '袁维俊', '袁维朗', '郭庭安']) assert.ok(names.includes(n), '缺少 ' + n);
-    for (const bad of ['1-提高', '补课-1', '刷题营']) assert.ok(!names.includes(bad), '不应出现 ' + bad);
+    for (const bad of ['补课-1', '刷题营']) assert.ok(!names.includes(bad), '不应出现 ' + bad);
+    // 1-提高 是小组课名，保留展示并标记为小组课
+    assert.ok(names.includes('1-提高'), '应保留小组课 1-提高');
+    const group = math.students.find((s) => s.name === '1-提高');
+    assert.ok(group?.isGroup);
   });
 
   test('春秋季：三元组解析走同一版式识别（老师/科目/名单列）', () => {

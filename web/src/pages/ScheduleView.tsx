@@ -29,6 +29,8 @@ interface GridSlot {
 }
 interface GridStudent {
   name: string;
+  /** 小组课名（如 1-提高 / 2-基础 / 1-物理-提高），不是学生本人。 */
+  isGroup?: boolean;
   school?: string;
   grade: string;
   gradeRaw?: string;
@@ -709,6 +711,13 @@ function managerOfColor(color: string | undefined, grid: ScheduleGrid): string {
   return hit ? ' · 学管：' + hit.manager : '';
 }
 
+/** 小组课命名：1-提高 / 2-基础，以及带科目的 1-物理-提高 / 3-数学基础。 */
+function isGroupClassName(text: string): boolean {
+  return /^[一二三四五六七八九十0-9]+-(?:[\u4e00-\u9fa5]+-)?[\u4e00-\u9fa5]*(基础|提高)$/.test(
+    String(text || '').trim(),
+  );
+}
+
 /** 导出 CSV 时返回有课的日期列下标（全部日期轴）。 */
 function shownDatesForExport(_grid: ScheduleGrid, slot: GridSlot, _teacher: GridTeacher): number[] {
   const out: number[] = [];
@@ -806,6 +815,14 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                   key={s.name}
                   className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-xs dark:bg-slate-800/60"
                 >
+                  {s.isGroup && (
+                    <span
+                      className="shrink-0 rounded bg-violet-100 px-1 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-200"
+                      title="小组课（1 对多）"
+                    >
+                      小组
+                    </span>
+                  )}
                   {s.managerColor && (
                     <span
                       className="h-2 w-2 shrink-0 rounded-full"
@@ -874,6 +891,7 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                   </th>
                   {shownIdx.map((i) => {
                     const cell = slot.cells[i] ?? '';
+                    const isGroupCell = isGroupClassName(cell);
                     return (
                       <td
                         key={i}
@@ -886,11 +904,13 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                         }
                         className={
                           'h-16 w-[84px] max-w-[84px] overflow-hidden border border-slate-200 px-1 py-1 text-center align-middle text-[11px] leading-tight dark:border-slate-700 ' +
-                          (cell
-                            ? slot.cellColors?.[i]
-                              ? 'font-medium text-slate-800'
-                              : 'bg-brand-50/70 font-medium text-brand-700 dark:bg-brand-900/20 dark:text-brand-200'
-                            : 'text-slate-300 dark:text-slate-600')
+                          (isGroupCell
+                            ? 'bg-violet-50 font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-200'
+                            : cell
+                              ? slot.cellColors?.[i]
+                                ? 'font-medium text-slate-800'
+                                : 'bg-brand-50/70 font-medium text-brand-700 dark:bg-brand-900/20 dark:text-brand-200'
+                              : 'text-slate-300 dark:text-slate-600')
                         }
                         style={cell && slot.cellColors?.[i] ? { backgroundColor: slot.cellColors[i] } : undefined}
                       >
