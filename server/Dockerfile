@@ -68,12 +68,27 @@ ENV TESSDATA_PREFIX=/app/tessdata
 # 版本固定，升级时改 KDOCS_CLI_VERSION 即可。
 ARG KDOCS_CLI_VERSION=2.10.7
 ARG TARGETARCH=amd64
+ARG KDOCS_CLI_MIRROR=
+# 官方 CDN 的 TLS 握手偶发超时（30s 内未完成），这里做外层重试 + 可配置镜像源；
+# 下载后仍用官方 checksums.txt 校验 sha256，镜像源只影响下载速度，不改变可信度。
 RUN set -eux; \
     case "${TARGETARCH}" in amd64|arm64) arch="${TARGETARCH}" ;; *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; esac; \
-    base="https://wpsai.wpscdn.cn/skillhub/pro/v${KDOCS_CLI_VERSION}/releases"; \
     file="kdocs-cli-${KDOCS_CLI_VERSION}-linux-${arch}.tar.gz"; \
-    wget --tries=3 --timeout=30 -O "/tmp/${file}" "${base}/${file}"; \
-    wget --tries=3 --timeout=30 -O /tmp/kdocs-checksums.txt "${base}/checksums.txt"; \
+    bases="https://wpsai.wpscdn.cn/skillhub/pro/v${KDOCS_CLI_VERSION}/releases"; \
+    if [ -n "${KDOCS_CLI_MIRROR}" ]; then bases="${KDOCS_CLI_MIRROR} ${bases}"; fi; \
+    fetch() { \
+      out="$1"; url="$2"; \
+      for attempt in 1 2 3 4 5; do \
+        if wget --tries=3 --timeout=60 --waitretry=5 --read-timeout=60 --connect-timeout=20 -O "${out}" "${url}"; then return 0; fi; \
+        sleep $((attempt * 5)); \
+      done; \
+      echo "failed to download ${url}" >&2; return 1; \
+    }; \
+    ok=0; \
+    for base in ${bases}; do \
+      if fetch "/tmp/${file}" "${base}/${file}" && fetch /tmp/kdocs-checksums.txt "${base}/checksums.txt"; then ok=1; break; fi; \
+    done; \
+    test "${ok}" = "1"; \
     expected="$(awk -v f="${file}" '$2 == f { print $1; exit }' /tmp/kdocs-checksums.txt)"; \
     test -n "${expected}"; \
     echo "${expected}  /tmp/${file}" | sha256sum -c -; \
