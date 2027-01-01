@@ -760,3 +760,35 @@ test('双二次验证：一张卡验证码填错只标那一张，仍可重试�
   assert.equal(readTeachingSession(OWNER)?.token, 'teach-' + 'retry-' + '1');
   assert.equal(getBiSyncSummary(OWNER).hasSession, false);
 });
+
+test('上游网络失败时登录返回可读错误而不是抛出 500', async (t) => {
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  (globalThis as any).fetch = async () => {
+    const err = new TypeError('fetch failed');
+    (err as any).cause = { code: 'ENOTFOUND' };
+    throw err;
+  };
+  const result = await ssoDualLogin('X49763', 'pw', 31);
+  assert.equal(result.ok, false);
+  assert.match(result.message ?? '', /登录请求失败/);
+  assert.match(result.message ?? '', /无法解析上游平台域名|平台地址尚未配置/);
+
+  const single = await ssoAccountLogin('X49763', 'pw', 31);
+  assert.equal(single.ok, false);
+  assert.match(single.message, /登录请求失败/);
+});
+
+test('发码上游失败时释放冷却并返回可读错误', async (t) => {
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  const twoStepId = await openPending('X49763');
+  (globalThis as any).fetch = async () => {
+    throw new TypeError('fetch failed');
+  };
+  const sent = await ssoSendCode(twoStepId, 'sms');
+  assert.equal(sent.ok, false);
+  assert.match(sent.message, /验证码发送请求失败/);
+});

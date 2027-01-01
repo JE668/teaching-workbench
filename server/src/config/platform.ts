@@ -38,6 +38,28 @@ export const TEACHING_BASE = requireHttps(
   'https://teaching.example.test',
 );
 
+/** 平台地址里仍是占位域名时说明部署方没在 .env 里配置，实际请求前要拦住并给出可读提示。 */
+const PLACEHOLDER_HOSTS = ['example.test', 'example.com'];
+
+export function isPlaceholderPlatformUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return PLACEHOLDER_HOSTS.some((item) => host === item || host.endsWith('.' + item));
+  } catch {
+    return true;
+  }
+}
+
+/** 返回仍是占位值的平台地址环境变量名；全部配置好时返回空数组。 */
+export function unconfiguredPlatformEnv(): string[] {
+  const missing: string[] = [];
+  if (isPlaceholderPlatformUrl(SSO_BASE)) missing.push('SSO_BASE_URL');
+  if (isPlaceholderPlatformUrl(BI_BASE)) missing.push('BI_BASE_URL');
+  if (isPlaceholderPlatformUrl(BOSS_BASE)) missing.push('BOSS_BASE_URL');
+  if (isPlaceholderPlatformUrl(TEACHING_BASE)) missing.push('TEACHING_BASE_URL');
+  return missing;
+}
+
 /** 组织/校区/分公司：部署方在 .env 里配置自己的值。 */
 export const DEFAULT_ORG_ID = trimEnv(process.env.CAMPUS_ID) || 'ORG_DEMO';
 export const DEFAULT_BRANCH_ID = trimEnv(process.env.BRANCH_ID) || 'BRANCH_DEMO';

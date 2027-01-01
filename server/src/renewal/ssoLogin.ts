@@ -8,6 +8,7 @@ import {
   BOSS_BASE as PLATFORM_BOSS_BASE,
   SSO_BASE as PLATFORM_LOGIN_BASE,
   TEACHING_BASE as PLATFORM_TEACHING_BASE,
+  unconfiguredPlatformEnv,
 } from '../config/platform.js';
 
 /**
@@ -354,6 +355,28 @@ function note(step: string): void {
 
 export function getSsoTrace(userId = 1): ExchangeTrace | null {
   return lastTraces.get(userId) ?? null;
+}
+
+/** 上游（SSO / BI / Boss / 教学平台）网络失败时给出可读原因，不让裸 `fetch failed` 冒泡成 500。 */
+function describeUpstreamError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = (err as { cause?: { code?: string } } | undefined)?.cause?.code;
+  const missing = unconfiguredPlatformEnv();
+  if (missing.length > 0) {
+    return (
+      '平台地址尚未配置（.env 缺少 ' +
+      missing.join('、') +
+      '，当前仍是占位地址，无法连接上游）。请在 .env 中填写后重启服务。原始错误：' +
+      message
+    );
+  }
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+    return '无法解析上游平台域名，请检查网络或 .env 里的平台地址。原始错误：' + message;
+  }
+  if (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'ETIMEDOUT') {
+    return '无法连接上游平台，请稍后重试。原始错误：' + message;
+  }
+  return '请求上游平台失败：' + message;
 }
 
 interface ExchangeResult {
@@ -722,12 +745,19 @@ export async function ssoAccountLogin(account: string, password: string, ownerId
   const jar = new CookieJar();
   await ssoWarmup(jar);
   await ssoPrimeAuthorize(jar, '/oauth2/bi');
-  const signin = await postSso('/v2/user/signin', jar, {
-    username: account,
-    password: encryptPassword(password),
-    remember_me: false,
-    next: '',
-  });
+  let signin: Awaited<ReturnType<typeof postSso>>;
+  try {
+    signin = await postSso('/v2/user/signin', jar, {
+      username: account,
+      password: encryptPassword(password),
+      remember_me: false,
+      next: '',
+    });
+  } catch (err) {
+    const message = '登录请求失败：' + describeUpstreamError(err);
+    note(message);
+    return { ok: false, message };
+  }
   const body = signin.json ?? {};
   note(
     'POST /v2/user/signin → ' +
@@ -813,7 +843,7 @@ async function sendPendingCode(
     res = await postSso(path, item.jar, body);
   } catch (err) {
     releaseSendCooldown(key, reservedUntil);
-    throw err;
+    return { ok: false, message: '验证码发送请求失败：' + describeUpstreamError(err) };
   }
   if (res.status >= 400) {
     releaseSendCooldown(key, reservedUntil);
@@ -844,7 +874,12 @@ export async function ssoVerifyCode(
   if (item.scope) return { ok: false, message: '这次登录要分别完成两套二次验证，请回登录面板继续' };
   void phone;
   const path = method === 'wx' ? '/v2/oauth2/2step/wxMsOAuth' : '/v2/oauth2/2step';
-  const res = await postSso(path, item.jar, { code });
+  let res: Awaited<ReturnType<typeof postSso>>;
+  try {
+    res = await postSso(path, item.jar, { code });
+  } catch (err) {
+    return { ok: false, message: '验证码校验请求失败：' + describeUpstreamError(err) };
+  }
   const body = res.json ?? {};
   if (body.success !== true) {
     return { ok: false, message: (body.msg as string) || '验证码校验失败（HTTP ' + res.status + '）' };
@@ -1012,7 +1047,12 @@ export async function ssoPollQr(twoStepId: string, userId?: number): Promise<Sso
     pending.delete(twoStepId);
     return { state: 'expired', message: '二维码已过期，请刷新' };
   }
-  const res = await postSso('/v2/oauth2/2step/wxMs', item.jar, {});
+  let res: Awaited<ReturnType<typeof postSso>>;
+  try {
+    res = await postSso('/v2/oauth2/2step/wxMs', item.jar, {});
+  } catch (err) {
+    return { state: 'failed', message: '扫码状态读取失败：' + describeUpstreamError(err) };
+  }
   const state = readQrState(res.json, res.status, res.text);
   note('POST /v2/oauth2/2step/wxMs → ' + res.status + '，' + state);
   if (state === 'confirmed') {
@@ -1102,7 +1142,7 @@ function dualChallengeLane(system: SsoDualSystem, challenge: SsoLoginNeedTwoStep
 }
 
 function exchangeFailure(err: unknown): ExchangeResult {
-  return { authorized: false, message: (err as Error).message };
+  return { authorized: false, message: describeUpstreamError(err) };
 }
 
 function dualAuthorized(part: ExchangeResult, fallback: string): { authorized: boolean; message?: string } {
@@ -1273,7 +1313,7 @@ async function beginDualTeachingLane(account: string, password: string, ownerId:
       typeof body.msg === 'string' && body.msg ? body.msg : '教学平台登录失败（HTTP ' + signin.status + '）';
     return { system: 'teaching', status: 'failed', message, teaching: { authorized: false, message } };
   } catch (err) {
-    const message = '教学平台登录请求失败：' + (err as Error).message;
+    const message = '教学平台登录请求失败：' + describeUpstreamError(err);
     return { system: 'teaching', status: 'failed', message, teaching: { authorized: false, message } };
   }
 }
@@ -1285,7 +1325,14 @@ async function beginDualTeachingLane(account: string, password: string, ownerId:
 export async function ssoDualLogin(account: string, password: string, ownerId = 1): Promise<SsoDualLoginView> {
   sweepPending();
   stepLog = [];
-  const laneA = await beginDualBiBossLane(account, password, ownerId);
+  let laneA: DualLaneStart;
+  try {
+    laneA = await beginDualBiBossLane(account, password, ownerId);
+  } catch (err) {
+    const message = '登录请求失败：' + describeUpstreamError(err);
+    note(message);
+    return { ok: false, message };
+  }
   if (!laneA.lane) {
     return { ok: false, message: laneA.failure ?? '登录失败', shouldPassCaptcha: laneA.captcha };
   }
@@ -1353,7 +1400,7 @@ export async function ssoDualVerifyCode(
   try {
     res = await postSso(path, item.jar, { code });
   } catch (err) {
-    return { ...dualTicketView(ticket), message: '验证码校验请求失败：' + (err as Error).message };
+    return { ...dualTicketView(ticket), message: '验证码校验请求失败：' + describeUpstreamError(err) };
   }
   const body = res.json ?? {};
   if (body.success !== true) {
