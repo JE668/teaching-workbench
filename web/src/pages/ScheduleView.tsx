@@ -537,7 +537,8 @@ export default function ScheduleView() {
               teacher: t.teacher,
               subject: t.group || t.subject,
               student: cell,
-              timeSlot: slot.weekendTime ? slot.time + ' / 周末 ' + slot.weekendTime : slot.time,
+              timeSlot:
+                TIME_SLOTS[slotRowIndex(slot.time, slot.weekendTime, TIME_SLOTS)] ?? slot.weekendTime ?? slot.time,
               classType: slot.courseType || undefined,
               stage: grid.stageLabels?.[idx] ?? '',
             });
@@ -1002,13 +1003,12 @@ function GridTeacherCard({
     return dates.map((_, i) => i).slice(currentRange.from, currentRange.to + 1);
   }, [currentRange, dates, focusIndex, grid.weekly, weeklyMode]);
   const pageTotal = totalDays;
-  // 固定 6 个时段行：统一用 TIME_SLOTS 展示（周中时间作为副标签）
+  // 固定 6 个时段行：统一用 TIME_SLOTS 展示，不再显示周中时间副标签
   const slotRows = useMemo(
     () =>
       TIME_SLOTS.map((time, i) => {
         const hit = teacher.slots.find((s) => slotRowIndex(s.time, s.weekendTime, TIME_SLOTS) === i);
-        const weekday = hit && hit.time && hit.time !== time ? hit.time : undefined;
-        return { label: time, sub: weekday ? '周中 ' + weekday : undefined, slot: hit ?? null };
+        return { label: time, slot: hit ?? null };
       }),
     [teacher.slots],
   );
@@ -1165,7 +1165,6 @@ function GridTeacherCard({
                 <tr key={row.label}>
                   <th className="sticky left-0 z-10 h-11 w-[88px] border border-slate-200 bg-white/95 px-1.5 py-1 text-left align-middle font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
                     <div className="truncate">{row.label}</div>
-                    {row.sub && <div className="truncate text-[10px] font-normal text-slate-400">周末 {row.sub}</div>}
                   </th>
                   {shownIdx.map((i) => {
                     const slot = row.slot;
