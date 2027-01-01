@@ -129,6 +129,12 @@ beforeEach(() => {
     if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
     if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
     if (path.startsWith('/operations/income')) return Promise.resolve({ income: INCOME });
+    if (path.startsWith('/operations/cashflow'))
+      return Promise.resolve({
+        rows: [],
+        fetchedAt: null,
+        forecast: { method: 'insufficient', basisMonths: [], slope: 0, points: [], note: '' },
+      });
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
     if (path.startsWith('/operations/capacity-forecast')) return Promise.resolve({ forecast: null });
     if (path.startsWith('/renewal/analytics/insights'))

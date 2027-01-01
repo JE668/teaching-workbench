@@ -25,6 +25,93 @@ export interface OpsCashflowLive {
   fetchedAt: string | null;
 }
 
+/** 现金流趋势外推：只用月级实际值做线性趋势，不含目标与合同口径。 */
+export interface OpsCashflowForecastPoint {
+  month: string;
+  /** 预测的现金流实际（新签 + 续费） */
+  totalAmount: number;
+  /** 残差 1σ 置信区间下沿，不低于 0 */
+  low: number;
+  /** 残差 1σ 置信区间上沿 */
+  high: number;
+}
+
+export interface OpsCashflowForecast {
+  /** insufficient = 月份不足 3 个，不做外推；linear = 最小二乘线性趋势 */
+  method: 'insufficient' | 'linear';
+  /** 参与拟合的历史月份（最多近 12 个月） */
+  basisMonths: string[];
+  /** 斜率：每月平均变化额，元 */
+  slope: number;
+  points: OpsCashflowForecastPoint[];
+  note: string;
+}
+
+function addMonths(month: string, delta: number): string {
+  const [year, mon] = month.split('-').map(Number);
+  const total = year * 12 + (mon - 1) + delta;
+  const nextYear = Math.floor(total / 12);
+  const nextMon = (total % 12) + 1;
+  return String(nextYear).padStart(4, '0') + '-' + String(nextMon).padStart(2, '0');
+}
+
+/**
+ * 用最近最多 12 个月的实际现金流做最小二乘线性外推，给出未来 monthsAhead 个月的预测与 ±1σ 区间。
+ * 只读已落库的月级实际值；月份不足 3 个时明确返回 insufficient，不外推、不补 0。
+ */
+export function forecastCashflow(rows: OpsCashflowMonth[], monthsAhead = 3): OpsCashflowForecast {
+  const history = rows
+    .filter((row) => Number.isFinite(row.totalAmount))
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .slice(-12);
+  const basisMonths = history.map((row) => row.month);
+  if (history.length < 3) {
+    return {
+      method: 'insufficient',
+      basisMonths,
+      slope: 0,
+      points: [],
+      note: '至少需要 3 个月的实际现金流才能做趋势外推，当前数据不足，不做预测。',
+    };
+  }
+  const n = history.length;
+  const values = history.map((row) => row.totalAmount);
+  const meanX = (n - 1) / 2;
+  const meanY = values.reduce((sum, value) => sum + value, 0) / n;
+  let numerator = 0;
+  let denominator = 0;
+  for (let i = 0; i < n; i++) {
+    numerator += (i - meanX) * (values[i] - meanY);
+    denominator += (i - meanX) * (i - meanX);
+  }
+  const slope = denominator === 0 ? 0 : numerator / denominator;
+  const intercept = meanY - slope * meanX;
+  const residuals = values.map((value, i) => value - (intercept + slope * i));
+  const sigma = Math.sqrt(residuals.reduce((sum, value) => sum + value * value, 0) / n);
+  const lastMonth = history[n - 1].month;
+  const points: OpsCashflowForecastPoint[] = [];
+  for (let step = 1; step <= monthsAhead; step++) {
+    const x = n - 1 + step;
+    const predicted = intercept + slope * x;
+    points.push({
+      month: addMonths(lastMonth, step),
+      totalAmount: round2(Math.max(0, predicted)),
+      low: round2(Math.max(0, predicted - sigma)),
+      high: round2(Math.max(0, predicted + sigma)),
+    });
+  }
+  return {
+    method: 'linear',
+    basisMonths,
+    slope: round2(slope),
+    points,
+    note:
+      '按最近 ' +
+      n +
+      ' 个月实际现金流（新签 + 续费资金）做最小二乘线性外推，区间为残差 ±1σ；仅供参考，不替代目标与预算。',
+  };
+}
+
 type Fetcher = (
   session: BiSession,
   reportCode: string,

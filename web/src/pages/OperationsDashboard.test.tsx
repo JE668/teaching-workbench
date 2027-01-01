@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import OperationsDashboard from './OperationsDashboard';
@@ -241,6 +241,29 @@ const RECON_CENTER = {
   },
   notes: ['不同口径不强行配平，只读本地快照。'],
 };
+const GROWTH = {
+  month: '2026-12',
+  months: ['2026-12', '2026-11'],
+  total: {
+    key: '合计',
+    newAmount: 120000,
+    renewAmount: 300000,
+    refundAmount: 20000,
+    netAmount: 400000,
+    share: 1,
+    prevNetAmount: 350000,
+    mom: 0.1429,
+  },
+  byDepartment: [],
+  byProduct: [],
+  byManager: [],
+  byCampus: [],
+  trend: [],
+  source: 'live',
+  syncedAt: '2026-12-06T10:00:00Z',
+  generatedAt: '2026-12-09T10:00:00Z',
+};
+
 const PERF_RECON = {
   reportId: 3,
   perfTotal: 100000,
@@ -280,7 +303,14 @@ beforeEach(() => {
     if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
     if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
     if (path.startsWith('/operations/income')) return Promise.resolve({ income: INCOME });
+    if (path.startsWith('/operations/cashflow'))
+      return Promise.resolve({
+        rows: [],
+        fetchedAt: null,
+        forecast: { method: 'insufficient', basisMonths: [], slope: 0, points: [], note: '' },
+      });
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
+    if (path.startsWith('/operations/growth')) return Promise.resolve(GROWTH);
     if (path.startsWith('/operations/capacity-forecast')) return Promise.resolve({ forecast: null });
     if (path.startsWith('/renewal/analytics/insights'))
       return Promise.resolve({ insights: { teacher: TEACHER_CAPACITY } });
@@ -318,13 +348,15 @@ describe('OperationsDashboard', () => {
     expect(get.mock.calls.some((call) => String(call[0]).startsWith('/operations/trend'))).toBe(false);
   });
 
-  it('课时与产能挂载目标预测，并把教师续科产能从续费页迁入，门槛仍可调', async () => {
+  it('课时与产能挂载目标预测，教师续科产能已拆成独立页签，门槛仍可调', async () => {
     renderWithProviders(<OperationsDashboard />);
     await openConsumption();
-    expect(await screen.findByText('教师续科与产能')).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/capacity-forecast?month=2026-12'));
-    expect(get).toHaveBeenCalledWith('/renewal/analytics/insights?reportId=3');
+    expect(screen.queryByText('教师续科与产能')).not.toBeInTheDocument();
     expect(screen.getByText(/当前账号还没有可用于预测的月度数据/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: '教师产能' }));
+    expect(await screen.findByText('教师续科与产能')).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('/renewal/analytics/insights?reportId=3');
     expect(screen.queryByText('谢海军')).not.toBeInTheDocument();
     const minInput = screen.getByLabelText('教师带生下限');
     fireEvent.change(minInput, { target: { value: '1' } });
@@ -358,7 +390,7 @@ describe('OperationsDashboard', () => {
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
-  it('第四个 tab 是教学服务 3S，不依赖批次，切换时只拉指标', async () => {
+  it('增长归因按锚定月份读取业绩拆解', async () => {
     renderWithProviders(
       <>
         <OperationsDashboard />
@@ -366,13 +398,14 @@ describe('OperationsDashboard', () => {
       </>,
     );
     await screen.findByRole('tab', { name: '经营总览' });
-    // 等月度矩阵加载完、把锚定月份写回 URL 后再切页签（focusMonth 现在直接由 URL 派生）
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly'));
     await waitFor(() => expect(screen.getByTestId('url-probe')).toHaveTextContent('month=2026-12'));
-    await userEvent.click(screen.getByRole('tab', { name: '教学服务 3S' }));
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/metrics?month=2026-12'));
-    expect(screen.getByRole('tab', { name: '教学服务 3S' })).toHaveAttribute('aria-selected', 'true');
-    // 指标是账号级的：切到 3S 不该再去拉这个批次的 overview
+    await userEvent.click(screen.getByRole('tab', { name: '增长归因' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/growth?month=2026-12'));
+    expect(screen.getByRole('tab', { name: '增长归因' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('url-probe')).toHaveTextContent('view=growth');
+    expect(await screen.findByText('增长来源拆解')).toBeInTheDocument();
+    // 增长归因走自己的接口，不该拉这个批次的 overview
     expect(get.mock.calls.some((call) => String(call[0]).startsWith('/operations/overview'))).toBe(false);
   });
 
@@ -441,73 +474,53 @@ describe('OperationsDashboard', () => {
     expect(screen.getByText(/同步 2026-12 的 BI 数据/)).toBeInTheDocument();
   });
 
-  it('学管综合台账 tab 独立读取自己的接口，不跟业绩批次下拉走', async () => {
-    get.mockImplementation((path: string) => {
-      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
-      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
-      if (path.startsWith('/operations/manager-ledger')) return Promise.resolve({ ledger: null });
-      return Promise.reject(new Error('unexpected: ' + path));
-    });
-    renderWithProviders(<OperationsDashboard />);
-    await screen.findByRole('combobox', { name: '选择报表批次' });
-    await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
-    await userEvent.click(within(groupTabs).getByRole('tab', { name: '学管综合台账' }));
-    expect(await screen.findByRole('heading', { name: '学管综合管理台账' })).toBeInTheDocument();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
-    expect(screen.getByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(groupTabs).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('tab', { selected: true })).toHaveLength(2);
-    expect(screen.getByTestId('management-scope-note')).toHaveTextContent('不能直接相减');
-    expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
-    expect(screen.getByText('还没有可用的学管台账')).toBeInTheDocument();
-    expect(get.mock.calls.some((call) => String(call[0]).startsWith('/operations/overview'))).toBe(false);
-  });
-
-  it('余额排课缺口 tab 独立读取余额排课接口，不跟业绩批次下拉走', async () => {
-    get.mockImplementation((path: string) => {
-      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
-      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
-      if (path.startsWith('/operations/balance-plan')) return Promise.resolve({ board: null });
-      return Promise.reject(new Error('unexpected: ' + path));
-    });
-    renderWithProviders(<OperationsDashboard />);
-    await screen.findByRole('combobox', { name: '选择报表批次' });
-    await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
-    await userEvent.click(within(groupTabs).getByRole('tab', { name: '余额排课缺口' }));
-    expect(await screen.findByRole('heading', { name: '余额排课缺口' })).toBeInTheDocument();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/balance-plan'));
-    expect(within(groupTabs).getByRole('tab', { name: '余额排课缺口' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
-    expect(screen.getByText('还没有可核对的余额排课数据')).toBeInTheDocument();
-    expect(get.mock.calls.some((call) => String(call[0]).startsWith('/operations/overview'))).toBe(false);
-  });
-
-  it('旧学管链接自动收进同一父页并还原子视图', async () => {
-    get.mockImplementation((path: string) => {
-      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
-      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
-      if (path.startsWith('/operations/weekly-risk')) return Promise.resolve({ risk: null });
-      if (path.startsWith('/operations/manager-ledger')) return Promise.resolve({ ledger: null });
-      return Promise.reject(new Error('unexpected: ' + path));
-    });
-    const first = renderWithProviders(<OperationsDashboard />, { route: '/operations?view=weekly' });
-    expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
-    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
-    expect(within(groupTabs).getByRole('tab', { name: '单科周均调控' })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/weekly-risk'));
+  it('学管相关旧链接整页跳去学管看板对应子视图', async () => {
+    const first = renderWithProviders(
+      <>
+        <OperationsDashboard />
+        <LocationProbe />
+      </>,
+      { route: '/operations?view=weekly' },
+    );
+    await waitFor(() => expect(screen.getByTestId('url-probe')).toHaveTextContent('/manager-dashboard?view=weekly'));
     first.unmount();
-    renderWithProviders(<OperationsDashboard />, { route: '/operations?view=ledger' });
-    expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
-    expect(
-      within(await screen.findByRole('tablist', { name: '学管与排课视图' })).getByRole('tab', { name: '学管综合台账' }),
-    ).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
+    renderWithProviders(
+      <>
+        <OperationsDashboard />
+        <LocationProbe />
+      </>,
+      { route: '/operations?view=ledger' },
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe').textContent).toContain('/manager-dashboard?view=ledger'),
+    );
   });
 
-  it('从 URL 锚定 11 月：总览、收入与 3S 都继承该月，摘要卡下钻写回月份', async () => {
+  it('3S 与口径对账旧链接整页跳去数据与口径对应子视图', async () => {
+    const first = renderWithProviders(
+      <>
+        <OperationsDashboard />
+        <LocationProbe />
+      </>,
+      { route: '/operations?view=service3s&month=2026-11' },
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe')).toHaveTextContent('/data-governance?view=service3s&month=2026-11'),
+    );
+    first.unmount();
+    renderWithProviders(
+      <>
+        <OperationsDashboard />
+        <LocationProbe />
+      </>,
+      { route: '/operations?view=reconciliation' },
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe').textContent).toContain('/data-governance?view=reconciliation'),
+    );
+  });
+
+  it('从 URL 锚定 11 月：总览与收入都继承该月，摘要卡下钻写回月份', async () => {
     const base = get.getMockImplementation()!;
     get.mockImplementation((path: string) => {
       if (path.startsWith('/operations/monthly')) {
@@ -542,58 +555,33 @@ describe('OperationsDashboard', () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/income?month=2026-11'));
     expect(screen.getByTestId('url-probe')).toHaveTextContent('view=revenue');
     expect(screen.getByTestId('url-probe')).toHaveTextContent('month=2026-11');
-    await userEvent.click(screen.getByRole('tab', { name: '教学服务 3S' }));
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/metrics?month=2026-11'));
     await userEvent.click(screen.getByRole('tab', { name: '经营总览' }));
     await userEvent.click(await screen.findByRole('button', { name: '查看 现金流 · 按产品 · 2026-11 明细' }));
     expect(screen.getByTestId('url-probe')).toHaveTextContent('/renewal?view=manager&month=2026-11');
   });
 
-  it('学管与排课下可直接进入履约地图，只读取逐节履约接口', async () => {
-    get.mockImplementation((path: string) => {
-      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
-      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
-      if (path.startsWith('/operations/fulfillment-map')) return Promise.resolve({ map: null, months: [] });
-      return Promise.reject(new Error('unexpected: ' + path));
-    });
-    renderWithProviders(<OperationsDashboard />);
-    await screen.findByRole('combobox', { name: '选择报表批次' });
-    await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
-    await userEvent.click(within(groupTabs).getByRole('tab', { name: '履约地图' }));
-    expect(await screen.findByRole('heading', { name: '排课—考勤—扣费履约地图' })).toBeInTheDocument();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/fulfillment-map'));
-    expect(within(groupTabs).getByRole('tab', { name: '履约地图' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('management-scope-note')).toHaveTextContent('不等同财务月结');
-    expect(await screen.findByText('还没有逐节考勤快照')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
-    expect(get.mock.calls.some((call) => String(call[0]).startsWith('/operations/overview'))).toBe(false);
-  });
-
-  it('口径对账页签继承总览月份，自动核对与所选批次的业绩核销同页但各读各的接口', async () => {
+  it('履约地图旧链接整页跳去学管看板', async () => {
     renderWithProviders(
       <>
         <OperationsDashboard />
         <LocationProbe />
       </>,
+      { route: '/operations?view=fulfillment' },
     );
-    const revenueCard = await screen.findByRole('button', { name: '查看 营业收入 · 2026-12 明细' });
-    expect(revenueCard).toBeInTheDocument();
-    // 等总览把锚定月份写回 URL 再切页签，否则口径对账会拿到还没锚定的月份
-    await waitFor(() => expect(screen.getByTestId('url-probe')).toHaveTextContent('month=2026-12'));
-    await userEvent.click(screen.getByRole('tab', { name: '口径对账' }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: '口径对账' })).toHaveAttribute('aria-selected', 'true'));
-    expect(await screen.findByTestId('recon-status-counts')).toHaveTextContent(
-      '1 项自动核对：1 项对得上 · 0 项有差异 · 0 项缺数据',
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe')).toHaveTextContent('/manager-dashboard?view=fulfillment'),
     );
-    expect(get).toHaveBeenCalledWith('/operations/reconciliation-center?month=2026-12');
-    expect(get).toHaveBeenCalledWith('/renewal/analytics/recon?reportId=3');
-    expect(await screen.findByText('经营对账样例学生')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: '选择报表批次' })).toBeInTheDocument();
-    expect(screen.getByTestId('ops-period-context')).toHaveTextContent('2026-12');
-    expect(screen.getByTestId('url-probe')).toHaveTextContent('view=reconciliation');
-    // 页签只读核对，不自动触发同步，也不拉其他经营概览明细。
-    expect(get.mock.calls.some((call) => String(call[0]).startsWith('/operations/overview'))).toBe(false);
-    expect(get.mock.calls.some((call) => /\/operations\/data\/sync/.test(String(call[0])))).toBe(false);
+  });
+
+  it('口径对账已搬去数据与口径页，旧页签不再出现在经营看板', async () => {
+    renderWithProviders(<OperationsDashboard />);
+    await screen.findByRole('tab', { name: '经营总览' });
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      '经营总览',
+      '课时与产能',
+      '教师产能',
+      '收入与回款',
+      '增长归因',
+    ]);
   });
 });

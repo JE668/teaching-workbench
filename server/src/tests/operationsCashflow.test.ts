@@ -3,7 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import type { BiSession } from '../renewal/biClient.js';
-import { getOpsCashflow, mapCashflowRows, OPS_CASHFLOW_REPORT, syncOpsCashflow } from '../operations/opsCashflow.js';
+import {
+  forecastCashflow,
+  getOpsCashflow,
+  mapCashflowRows,
+  OPS_CASHFLOW_REPORT,
+  syncOpsCashflow,
+} from '../operations/opsCashflow.js';
 
 initRenewalDb();
 const session: BiSession = { cookies: [], savedAt: '', orgId: 'ORG-CASH' };
@@ -73,4 +79,43 @@ test('现金流映射兼容数值文本，非法月份丢弃，缺目标保留�
   assert.deepEqual(rows, [
     { month: '2026-10', newAmount: 1000.15, renewalAmount: 2000.2, totalAmount: 3000.35, targetAmount: 4500 },
   ]);
+});
+
+test('现金流预测：不足 3 个月不外推，3 个月以上按线性趋势给出未来 3 个月与区间', () => {
+  const insufficient = forecastCashflow([
+    { month: '2026-10', newAmount: 0, renewalAmount: 0, totalAmount: 100, targetAmount: 0 },
+    { month: '2026-11', newAmount: 0, renewalAmount: 0, totalAmount: 120, targetAmount: 0 },
+  ]);
+  assert.equal(insufficient.method, 'insufficient');
+  assert.deepEqual(insufficient.points, []);
+  assert.deepEqual(insufficient.basisMonths, ['2026-10', '2026-11']);
+
+  const rows = [
+    { month: '2026-10', newAmount: 0, renewalAmount: 0, totalAmount: 100, targetAmount: 0 },
+    { month: '2026-11', newAmount: 0, renewalAmount: 0, totalAmount: 200, targetAmount: 0 },
+    { month: '2026-12', newAmount: 0, renewalAmount: 0, totalAmount: 300, targetAmount: 0 },
+  ];
+  const forecast = forecastCashflow(rows);
+  assert.equal(forecast.method, 'linear');
+  assert.equal(forecast.slope, 100);
+  assert.deepEqual(
+    forecast.points.map((point) => [point.month, point.totalAmount]),
+    [
+      ['2027-01', 400],
+      ['2027-02', 500],
+      ['2027-03', 600],
+    ],
+  );
+  // 完美线性时残差为 0，区间上下沿等于预测值
+  assert.equal(forecast.points[0].low, 400);
+  assert.equal(forecast.points[0].high, 400);
+  assert.match(forecast.note, /线性外推/);
+
+  const declining = forecastCashflow([
+    { month: '2026-10', newAmount: 0, renewalAmount: 0, totalAmount: 100, targetAmount: 0 },
+    { month: '2026-11', newAmount: 0, renewalAmount: 0, totalAmount: 100, targetAmount: 0 },
+    { month: '2026-12', newAmount: 0, renewalAmount: 0, totalAmount: 40, targetAmount: 0 },
+  ]);
+  // 下沿不低于 0
+  assert.ok(declining.points.every((point) => point.low >= 0 && point.high >= point.low));
 });

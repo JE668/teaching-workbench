@@ -7,7 +7,6 @@ import { wan2 as wan } from '../../lib/money';
 import { pct } from '../../lib/renewal';
 import TeacherIncomeBoard from './TeacherIncomeBoard';
 import DailyFinanceCard from './DailyFinanceCard';
-import MonthlyCashflowCard from './MonthlyCashflowCard';
 import { SortHeader, nextSort, sortTableRows, type SortState } from '../ui/TableSort';
 
 type RevenueSortKey = 'name' | 'actual' | 'promotion' | 'total' | 'share';
@@ -18,7 +17,7 @@ const yuanExact = (value: number) =>
   '¥' + value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const amountOrUnknown = (value: number | null) => (value === null ? '—' : yuanExact(value));
 
-/** 财务确认营业收入。与到账现金流、合同业绩分开展示，月份由本卡片独立选择。 */
+/** 财务确认营业收入。到账现金流与预测已移到经营总览的现金流卡，这里不再重复。月份由本卡片独立选择。 */
 export default function OperatingRevenueView({
   initialMonth = null,
   onMonthChange,
@@ -419,7 +418,6 @@ export default function OperatingRevenueView({
       ) : null}
 
       {income.daily && <DailyFinanceCard daily={income.daily} />}
-      {income.cashflow && <MonthlyCashflowCard cashflow={income.cashflow} month={income.month} />}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>

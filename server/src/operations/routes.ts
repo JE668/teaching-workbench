@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { latestReportId, ownsReport } from '../renewal/renewalService.js';
 import { getBusiness, getBusinessLessons, getOperationsOverview, getOperationsTrend } from './analytics.js';
+import { getGrowthAttribution } from './growth.js';
 import { opsHealth, opsMonths } from './sources.js';
 import { getConsumeRows, getPlanBoard, hasPlanSnapshot, runPlanSync } from '../renewal/biPlan.js';
 import {
@@ -46,7 +47,7 @@ import { getFulfillmentMap, getFulfillmentMonths } from './fulfillmentMap.js';
 import { getDataCoverageMap } from './coverageMap.js';
 import { getReconciliationCenter } from './reconciliationCenter.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
-import { getOpsCashflow } from './opsCashflow.js';
+import { forecastCashflow, getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
 import { getManagerLedger } from './managerLedger.js';
 import { getBalanceGapBoard } from './balancePlan.js';
@@ -91,6 +92,32 @@ router.get('/trend', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '经营趋势读取失败');
     res.status(500).json({ error: '经营趋势读取失败，请稍后重试' });
+  }
+});
+
+/** 增长归因：本月业绩按部门 / 产品线 / 学管 / 校区拆解，带环比与近 12 月趋势。 */
+router.get('/growth', (req: AuthenticatedRequest, res) => {
+  const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  if (raw && !/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) {
+    res.status(400).json({ error: '月份格式应为 YYYY-MM' });
+    return;
+  }
+  try {
+    res.json(getGrowthAttribution(req.userId!, raw || undefined));
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '增长归因读取失败');
+    res.status(500).json({ error: '增长归因读取失败，请稍后重试' });
+  }
+});
+
+/** 现金流趋势与未来 3 个月外推：只读已落库的月级实际值，目标与预测分开展示。 */
+router.get('/cashflow', (req: AuthenticatedRequest, res) => {
+  try {
+    const cashflow = getOpsCashflow(req.userId!);
+    res.json({ ...cashflow, forecast: forecastCashflow(cashflow.rows) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '现金流趋势读取失败');
+    res.status(500).json({ error: '现金流趋势读取失败，请稍后重试' });
   }
 });
 

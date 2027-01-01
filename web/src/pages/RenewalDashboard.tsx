@@ -10,14 +10,10 @@ import { Card } from '../components/ui/Card';
 const loadDepositView = () => import('../components/renewal/DepositView');
 const loadWindowView = () => import('../components/renewal/WindowView');
 const loadActionListView = () => import('../components/renewal/ActionListView');
-const loadManagerLedgerView = () => import('../components/renewal/ManagerLedgerView');
-const loadPausedStudentsView = () => import('../components/renewal/PausedStudentsView');
 const loadBiBoard = () => import('../components/renewal/bi/BiBoard');
 const DepositView = lazy(loadDepositView);
 const WindowView = lazy(loadWindowView);
 const ActionListView = lazy(loadActionListView);
-const ManagerLedgerView = lazy(loadManagerLedgerView);
-const PausedStudentsView = lazy(loadPausedStudentsView);
 const BiBoard = lazy(loadBiBoard);
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import { dashboardTabId } from '../components/ui/DashboardTabs';
@@ -33,7 +29,7 @@ import AIBudgetAlert from '../components/renewal/AIBudgetAlert';
 import { fetchBossSyncStatus } from '../lib/renewalBi';
 import type { DepositOverview, ReportSummary, RenewalWindowRow, RenewalWindowSource } from '../lib/renewal';
 
-/** 续费看板只保留六个决策入口；旧教师、对账、计划等 Excel 页面已退出此页。 */
+/** 续费看板只保留续费决策入口；学管台账、停课复课已迁到「学管看板」。 */
 type View = DashboardViewKey;
 type BiView = 'funnel' | 'subject' | 'manager';
 type DataSection = 'deposit' | 'window';
@@ -44,8 +40,6 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'funnel', label: '续生率' },
   { key: 'subject', label: '续科率' },
   { key: 'manager', label: '续费合同业绩' },
-  { key: 'ledger', label: '学管台账' },
-  { key: 'paused', label: '停课复课' },
   { key: 'deposit', label: '预存' },
   { key: 'window', label: '续费窗口' },
 ];
@@ -58,8 +52,6 @@ function prefetchView(key: View): void {
     funnel: loadBiBoard,
     subject: loadBiBoard,
     manager: loadBiBoard,
-    ledger: loadManagerLedgerView,
-    paused: loadPausedStudentsView,
     deposit: loadDepositView,
     window: loadWindowView,
   };
@@ -67,8 +59,7 @@ function prefetchView(key: View): void {
 }
 /** 三块 BI 大板自己取数、自己导 CSV；页头导出只服务预存与续费窗口；今日行动的导出在组件内部。 */
 const isBiView = (key: View): key is BiView => key === 'funnel' || key === 'subject' || key === 'manager';
-const hidesHeaderExport = (key: View): boolean =>
-  isBiView(key) || key === 'action' || key === 'ledger' || key === 'paused';
+const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action';
 
 /** 视图以 URL 为准：侧栏链接、浏览器前进后退、分享链接都会让 tab 跟着变。 */
 function viewFromQuery(raw: string | null): View {
@@ -129,9 +120,6 @@ export default function RenewalDashboard() {
   const [dataVersion, setDataVersion] = useState(0);
   // 视图写在 URL 里并直接由它派生：刷新、分享、侧栏同页链接和浏览器后退都能回到同一个 tab。
   const view = viewFromQuery(searchParams.get('view'));
-  /** 从学管台账点过来时带上学管名，停课页按这位学管先筛好。 */
-  const pausedManager = view === 'paused' ? searchParams.get('manager') : null;
-
   const [depositOverview, setDepositOverview] = useState<DepositOverview | null>(null);
   const [windowRows, setWindowRows] = useState<RenewalWindowRow[]>([]);
   const [windowSource, setWindowSource] = useState<RenewalWindowSource | undefined>(undefined);
@@ -269,11 +257,10 @@ export default function RenewalDashboard() {
     replaceReportParam(id);
   };
 
-  const selectView = (next: View, manager?: string | null) => {
+  const selectView = (next: View) => {
     const params = new URLSearchParams(searchParamsRef.current);
     params.set('view', next);
-    if (next === 'paused' && manager) params.set('manager', manager);
-    else params.delete('manager');
+    params.delete('manager');
     setSearchParams(params, { replace: true });
   };
 
@@ -432,23 +419,8 @@ export default function RenewalDashboard() {
 
   const renderCurrentView = () => {
     if (reportId === null) return null;
-    if (isBiView(view))
-      return (
-        <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} onOpenAction={() => selectView('action')} />
-      );
+    if (isBiView(view)) return <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} />;
     if (view === 'action') return <ActionListView freshness={dataFreshness} reportId={reportId} />;
-    if (view === 'ledger')
-      return (
-        <ManagerLedgerView
-          freshness={dataFreshness}
-          reportId={reportId}
-          onOpenPaused={(manager) => {
-            selectView('paused', manager);
-          }}
-        />
-      );
-    if (view === 'paused')
-      return <PausedStudentsView freshness={dataFreshness} reportId={reportId} initialManager={pausedManager} />;
     if (!currentLoaded) {
       if (currentError) return <SectionFailure label={viewLabel(view)} message={currentError} onRetry={retryCurrent} />;
       return currentPending ? (

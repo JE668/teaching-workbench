@@ -28,10 +28,11 @@ import {
   ChevronLeft,
   ChevronDown,
   ClipboardList,
-  HardDriveDownload,
   HardDrive,
   ExternalLink,
   ShieldCheck,
+  UserRoundCheck,
+  Database,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -61,9 +62,10 @@ const navItems = [
   { to: '/volunteer', label: '志愿填报模拟', icon: GraduationCapIcon },
   { to: '/knowledge', label: '教研知识库', icon: Library },
   { to: '/ai-metrics', label: 'AI 指标看板', icon: BarChart3 },
-  { to: '/renewal/upload', label: '数据同步', icon: HardDriveDownload },
   { to: '/renewal', label: '续费分析', icon: TrendingUpIcon, end: true },
   { to: '/operations', label: '经营看板', icon: PieChartIcon, end: true },
+  { to: '/manager-dashboard', label: '学管看板', icon: UserRoundCheck, end: true },
+  { to: '/data-governance', label: '数据与口径', icon: Database, end: true },
   { to: '/settings', label: '设置', icon: SettingsIcon },
   { to: '/admin/users', label: '账号管理', icon: ShieldCheck },
 ];
@@ -94,9 +96,10 @@ const navGroups = [
     // 名称也从「续费看板」改成「续费分析」，避免和「经营看板」两个「看板」打架。
     // 经营看板紧跟续费分析：两块板是同一个月的两张脸（谁续了 / 收了多少钱），挨着放省得来回跳。
     items: [
-      '/renewal/upload',
       '/renewal',
       '/operations',
+      '/manager-dashboard',
+      '/data-governance',
       '/observations',
       '/observations-v2',
       '/review',

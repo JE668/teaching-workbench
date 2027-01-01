@@ -39,6 +39,29 @@ export interface OpsCashflowLive {
   fetchedAt: string | null;
 }
 
+export interface OpsCashflowForecastPoint {
+  month: string;
+  totalAmount: number;
+  low: number;
+  high: number;
+}
+
+export interface OpsCashflowForecast {
+  method: 'insufficient' | 'linear';
+  basisMonths: string[];
+  slope: number;
+  points: OpsCashflowForecastPoint[];
+  note: string;
+}
+
+export interface OpsCashflowTrend extends OpsCashflowLive {
+  forecast: OpsCashflowForecast;
+}
+
+export async function fetchCashflowTrend(): Promise<OpsCashflowTrend> {
+  return api.get<OpsCashflowTrend>('/operations/cashflow');
+}
+
 export interface OpsOperatingIncome {
   month: string;
   months: string[];

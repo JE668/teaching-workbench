@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { OpsDailyIncomeLive } from '../../../lib/operations';
-import ChurnRadarPanel from './ChurnRadarPanel';
 import { Link } from 'react-router-dom';
 import { TrendingUp } from 'lucide-react';
 import { Card } from '../../ui/Card';
@@ -496,12 +495,10 @@ export default function BiBoard({
   reportId,
   view,
   refreshKey = 0,
-  onOpenAction,
 }: {
   reportId: number;
   view: BiViewKey;
   refreshKey?: number;
-  onOpenAction?: () => void;
 }) {
   const [data, setData] = useState<BiOverview | null>(null);
   /** 上一批的同口径数；没有更早的批次时为 null，整条环比不渲染 */
@@ -703,17 +700,14 @@ export default function BiBoard({
         <FunnelPanel data={data} students={students} subjectRows={subjectRows} loading={loading} onDrill={setDrill} />
       )}
       {view === 'subject' && (
-        <>
-          <SubjectPanel
-            data={data}
-            rows={subjectRows}
-            students={students}
-            missingRenewed={missingRenewed}
-            loading={loading}
-            onDrill={setDrill}
-          />
-          <ChurnRadarPanel reportId={reportId} onOpenAction={onOpenAction} />
-        </>
+        <SubjectPanel
+          data={data}
+          rows={subjectRows}
+          students={students}
+          missingRenewed={missingRenewed}
+          loading={loading}
+          onDrill={setDrill}
+        />
       )}
       {view === 'manager' && (
         <CashflowPanel

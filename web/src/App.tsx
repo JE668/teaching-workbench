@@ -55,6 +55,8 @@ const RenewalDashboard = lazy(() => import('./pages/RenewalDashboard'));
 const ScheduleView = lazy(() => import('./pages/ScheduleView'));
 const DataSync = lazy(() => import('./pages/DataSync'));
 const OperationsDashboard = lazy(() => import('./pages/OperationsDashboard'));
+const ManagerDashboard = lazy(() => import('./pages/ManagerDashboard'));
+const DataGovernance = lazy(() => import('./pages/DataGovernance'));
 const LessonPlanner = lazy(() => import('./pages/LessonPlanner'));
 const TeachingReview = lazy(() => import('./pages/TeachingReview'));
 const TeachingData = lazy(() => import('./pages/TeachingData'));
@@ -157,6 +159,8 @@ function AppRoutes() {
           <Route path="renewal/upload" element={<DataSync />} />
           <Route path="schedule" element={<ScheduleView />} />
           <Route path="operations" element={<OperationsDashboard />} />
+          <Route path="manager-dashboard" element={<ManagerDashboard />} />
+          <Route path="data-governance" element={<DataGovernance />} />
           <Route
             path="admin/users"
             element={

@@ -19,18 +19,14 @@ describe('DashboardHeader 数据源视图导航', () => {
     window: '续费窗口',
     subject: '续科率',
     action: '今日行动',
-    ledger: '学管台账',
-    paused: '停课复课',
   };
-  it('八个决策视图全部直接可见，停课复课与续费窗口都直接给入口', () => {
+  it('六个续费决策视图全部直接可见，学管与停课已迁到学管看板', () => {
     renderHeader({ view: 'funnel', labelOf: (key) => labels[key] });
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       '今日行动',
       '续生率',
       '续科率',
       '续费合同业绩',
-      '学管台账',
-      '停课复课',
       '预存',
       '续费窗口',
     ]);
