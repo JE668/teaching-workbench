@@ -14,6 +14,7 @@ import {
   saveWinterConfigs,
   getWinterStages,
   redactWinterConfigs,
+  resolveFileIdFromUrl,
 } from './winterSchedule.js';
 import type { WinterStageConfig } from './winterSchedule.js';
 import { getActionList } from './actionList.js';
@@ -1365,6 +1366,23 @@ router.put(
       res.json({ configs: redactWinterConfigs(configs, req.userRole === 'admin') });
     } catch (error) {
       res.status(400).json({ code: 'bad_request', message: (error as Error).message });
+    }
+  }),
+);
+
+/** 由文档链接解析 file_id（管理员填配置时用）。body: { url }。 */
+router.post(
+  '/analytics/winter-schedule/resolve-file-id',
+  requireAdmin,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const body = (req.body ?? {}) as { url?: string };
+    const url = (body.url ?? '').trim();
+    if (!url) return res.status(400).json({ code: 'bad_request', message: '缺少 url' });
+    try {
+      const fileId = await resolveFileIdFromUrl(url);
+      return res.json({ fileId });
+    } catch (error) {
+      return res.status(400).json({ code: 'bad_request', message: (error as Error).message });
     }
   }),
 );

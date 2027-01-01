@@ -141,6 +141,23 @@ export default function ScheduleView() {
       setSavingConfig(false);
     }
   }
+  async function resolveConfigFileId(index: number) {
+    const cfg = configDraft[index];
+    if (!cfg?.docUrl?.trim()) {
+      setConfigMsg('请先填写文档链接');
+      return;
+    }
+    setConfigMsg('正在解析 file_id…');
+    try {
+      const res = await api.post<{ fileId: string }>('/renewal/analytics/winter-schedule/resolve-file-id', {
+        url: cfg.docUrl.trim(),
+      });
+      setConfigDraft((list) => list.map((c, j) => (j === index ? { ...c, fileId: res.fileId } : c)));
+      setConfigMsg('已解析 file_id：' + res.fileId);
+    } catch (err) {
+      setConfigMsg(err instanceof Error ? err.message : '解析 file_id 失败');
+    }
+  }
   async function syncWinter() {
     if (syncing) return;
     setSyncing(true);
@@ -446,15 +463,25 @@ export default function ScheduleView() {
                   </label>
                   <label className="text-xs text-slate-600 dark:text-slate-300">
                     file_id
-                    <input
-                      type="text"
-                      value={cfg.fileId}
-                      onChange={(e) => {
-                        const next = configDraft.map((c, j) => (j === i ? { ...c, fileId: e.target.value } : c));
-                        setConfigDraft(next);
-                      }}
-                      className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
-                    />
+                    <div className="mt-1 flex gap-2">
+                      <input
+                        type="text"
+                        value={cfg.fileId}
+                        onChange={(e) => {
+                          const next = configDraft.map((c, j) => (j === i ? { ...c, fileId: e.target.value } : c));
+                          setConfigDraft(next);
+                        }}
+                        className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void resolveConfigFileId(i)}
+                        title="根据上面的文档链接解析 file_id"
+                        className="shrink-0 rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        从链接解析
+                      </button>
+                    </div>
                   </label>
                   <label className="text-xs text-slate-600 dark:text-slate-300">
                     sheet_id

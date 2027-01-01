@@ -146,18 +146,20 @@ export interface WinterStageConfig {
   enabled: boolean;
 }
 
-/** 默认阶段配置（env 回退，未建 config 时使用）。 */
+/** 默认阶段配置（env 回退，未建 config 时使用）。每次调用时读取 env，便于测试与运行时覆盖。 */
 const DEFAULT_STAGE = 'winter';
-const DEFAULT_CONFIGS: WinterStageConfig[] = [
-  {
-    stage: DEFAULT_STAGE,
-    name: '寒假课表',
-    fileId: (process.env.WINTER_FILE_ID || '').trim(),
-    sheetId: Number(process.env.WINTER_SHEET_ID || 1),
-    docUrl: (process.env.WINTER_DOC_URL || '').trim(),
-    enabled: true,
-  },
-];
+function defaultConfigs(): WinterStageConfig[] {
+  return [
+    {
+      stage: DEFAULT_STAGE,
+      name: '寒假课表',
+      fileId: (process.env.WINTER_FILE_ID || '').trim(),
+      sheetId: Number(process.env.WINTER_SHEET_ID || 1),
+      docUrl: (process.env.WINTER_DOC_URL || '').trim(),
+      enabled: true,
+    },
+  ];
+}
 
 const DEFAULT_KDOCS_CLI = '/Users/je/.local/bin/kdocs-cli';
 
@@ -748,6 +750,37 @@ async function fetchGrid(
   return payload.detail.rangeData;
 }
 
+/**
+ * 用文档链接（https://www.kdocs.cn/l/xxxx）反查金山文档 file_id。
+ * kdocs-cli 的 drive get-file-info 支持传 url，返回的 id 即 file_id。
+ */
+export async function resolveFileIdFromUrl(docUrl: string, candidates?: string[]): Promise<string> {
+  const url = String(docUrl || '').trim();
+  if (!url) throw new Error('文档链接为空');
+  const cli = resolveKdocsCli(candidates);
+  let stdout: string;
+  try {
+    const result = await execFileAsync(cli, ['drive', 'get-file-info', JSON.stringify({ url })], {
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    stdout = result.stdout;
+  } catch (err) {
+    throw new Error(explainKdocsCliFailure(err));
+  }
+  const text = stdout.trim();
+  if (!text) throw new Error('kdocs-cli 返回空输出');
+  let payload: { id?: string; file_id?: string; name?: string };
+  try {
+    payload = JSON.parse(text) as { id?: string; file_id?: string; name?: string };
+  } catch {
+    throw new Error('kdocs-cli 输出不是合法 JSON');
+  }
+  const id = payload.id || payload.file_id;
+  if (!id) throw new Error('未能从文档链接解析 file_id：' + text.slice(0, 200));
+  return id;
+}
+
 /** 读「学生明细」表（worksheet 15）的学管师/学生/年级/学校列；读不到返回空数组（不阻塞课表同步）。 */
 async function fetchDetailStudents(fileId: string): Promise<RangeCell[]> {
   try {
@@ -839,7 +872,7 @@ export function getWinterConfigs(userId: number): WinterStageConfig[] {
       'SELECT stage, name, file_id, sheet_id, doc_url, enabled FROM winter_schedule_config WHERE owner_id = ? ORDER BY stage',
     )
     .all(userId) as StageConfigRow[];
-  if (rows.length === 0) return DEFAULT_CONFIGS.map((c) => ({ ...c }));
+  if (rows.length === 0) return defaultConfigs().map((c) => ({ ...c }));
   return rows.map((r) => ({
     stage: r.stage,
     name: r.name,
@@ -903,7 +936,7 @@ export function saveWinterConfigs(userId: number, configs: WinterStageConfig[]):
 function configFor(stage: string, configs: WinterStageConfig[]): WinterStageConfig {
   const hit = configs.find((c) => c.stage === stage && c.enabled);
   if (hit) return hit;
-  const def = DEFAULT_CONFIGS.find((c) => c.stage === stage);
+  const def = defaultConfigs().find((c) => c.stage === stage);
   if (def) return def;
   throw new Error('未找到启用的阶段配置：' + stage);
 }
@@ -918,16 +951,22 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
     try {
       const configs = getWinterConfigs(userId);
       const config = configFor(cfg, configs);
-      if (!config.fileId) {
+      let fileId = config.fileId;
+      if (!fileId && config.docUrl) {
+        fileId = await resolveFileIdFromUrl(config.docUrl);
+      }
+      if (!fileId) {
         throw new Error(
-          '阶段「' + config.name + '」未配置金山文档 fileId，请在 .env 设置 WINTER_FILE_ID 或保存课表配置',
+          '阶段「' +
+            config.name +
+            '」未配置金山文档 fileId，请在 .env 设置 WINTER_FILE_ID（或用 WINTER_DOC_URL 填文档链接，同步时自动解析）',
         );
       }
-      const rangeData = await fetchGrid(config.fileId, config.sheetId, 'full');
+      const rangeData = await fetchGrid(fileId, config.sheetId, 'full');
       const grid = buildGrid(rangeData);
       const rows = parseWinterSchedule(grid);
       const managers = parseManagerLegend(rangeData);
-      const detailRange = await fetchDetailStudents(config.fileId);
+      const detailRange = await fetchDetailStudents(fileId);
       const details = new Map<string, WinterDetailStudent>();
       for (const s of parseDetailStudents(detailRange)) details.set(s.name, s);
       const scheduleGrid = parseWinterScheduleGrid(grid, {
@@ -942,7 +981,7 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
         return emptyResult('empty', message, durationMs);
       }
       const fetchedAt = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
-      writeWinterSchedule(userId, cfg, rows, fetchedAt, config.fileId);
+      writeWinterSchedule(userId, cfg, rows, fetchedAt, fileId);
       writeWinterGrid(userId, cfg, scheduleGrid, fetchedAt);
       const durationMs = Date.now() - startedAt;
       const teachers = new Set(rows.map((r) => r.teacher)).size;

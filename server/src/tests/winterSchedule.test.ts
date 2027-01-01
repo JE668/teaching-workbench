@@ -18,6 +18,7 @@ import {
   parseWinterSchedule,
   redactWinterConfigs,
   resolveKdocsCli,
+  resolveFileIdFromUrl,
   toCssColor,
 } from '../renewal/winterSchedule.js';
 import type { RangeCell } from '../renewal/winterSchedule.js';
@@ -339,6 +340,44 @@ describe('resolveKdocsCli', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('resolveFileIdFromUrl', () => {
+  function makeFakeCli(dir: string, stdout: string, exitCode = 0): string {
+    const cliPath = path.join(dir, 'kdocs-cli');
+    const escaped = stdout.replace(/'/g, "'\\''");
+    fs.writeFileSync(cliPath, '#!/bin/sh\nprintf %s ' + "'" + escaped + "'\nexit " + exitCode + '\n');
+    fs.chmodSync(cliPath, 0o755);
+    return cliPath;
+  }
+
+  test('用文档链接反查 file_id', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kdocs-cli-test-'));
+    try {
+      const cliPath = makeFakeCli(dir, JSON.stringify({ id: 'FILE_123', name: 'demo.ksheet' }));
+      const fileId = await resolveFileIdFromUrl('https://www.kdocs.cn/l/demo', [cliPath]);
+      assert.equal(fileId, 'FILE_123');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('链接解析不到 id 时报错', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kdocs-cli-test-'));
+    try {
+      const cliPath = makeFakeCli(dir, JSON.stringify({ name: 'demo.ksheet' }));
+      await assert.rejects(
+        () => resolveFileIdFromUrl('https://www.kdocs.cn/l/demo', [cliPath]),
+        /未能从文档链接解析 file_id/,
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('空链接直接报错', async () => {
+    await assert.rejects(() => resolveFileIdFromUrl('  '), /文档链接为空/);
   });
 });
 
