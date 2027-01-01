@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import OpportunityWindowsCard from './OpportunityWindowsCard';
-import { Link } from 'react-router-dom';
 import { DrillModal, type Drill } from './DrillModal';
 import Modal from '../ui/Modal';
 import {
   fetchChurnDetail,
   fetchMetricDetail,
   fetchMonthlyBoard,
-  fetchTeachingSession,
   syncMonthlyBoard,
-  syncTeachingService,
   type OpsMatrixCell,
   type OpsMatrixRow,
   type OpsMatrixColumn,
@@ -154,9 +151,6 @@ export default function MonthlyView({
   const [drillBusy, setDrillBusy] = useState(false);
   const [detailBusy, setDetailBusy] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [tokenDraft, setTokenDraft] = useState('');
-  const [tokenSaved, setTokenSaved] = useState<boolean | null>(null);
-  const [serviceBusy, setServiceBusy] = useState(false);
   const [cellNote, setCellNote] = useState<CellNote | null>(null);
   const [churnGroup, setChurnGroup] = useState<OpsMatrixColumn>('校区');
 
@@ -180,58 +174,10 @@ export default function MonthlyView({
     void load(initialMonthRef.current);
   }, [load]);
 
-  const readSession = useCallback(() => {
-    fetchTeachingSession()
-      .then((result) => setTokenSaved(result.saved === true))
-      .catch(() => setTokenSaved(null));
-  }, []);
-
-  useEffect(() => {
-    readSession();
-  }, [readSession]);
-
-  // 用户可能在旁边的「教学数据提取」页登录完再切回来：回到本页时重查一次，
-  // 面板自己消失，不用刷新整页、也不用在这里再登一次。
-  useEffect(() => {
-    const recheck = () => {
-      if (document.visibilityState === 'hidden') return;
-      fetchTeachingSession()
-        .then((result) => setTokenSaved(result.saved === true))
-        .catch(() => {
-          /* 重查失败保留原状态，不把提示条吞掉 */
-        });
-    };
-    window.addEventListener('focus', recheck);
-    document.addEventListener('visibilitychange', recheck);
-    return () => {
-      window.removeEventListener('focus', recheck);
-      document.removeEventListener('visibilitychange', recheck);
-    };
-  }, []);
-
   const pickMonth = async (next: string) => {
     setMonth(next);
     setChurnGroup('校区');
-    const loaded = await load(next);
-    if (!loaded) return;
-    // 切到没同步过的月份时，页面原来只显示灰色的「这个月没数」，得再去点一次同步。
-    // 这里直接补一次 3S 抓取，只在「这个月四块一块都没有」时触发，失败也不自动重试。
-    if (loaded.service.done === 0) {
-      setServiceBusy(true);
-      setError(null);
-      try {
-        await syncTeachingService(next, tokenDraft.trim() || undefined);
-        if (tokenDraft.trim()) {
-          setTokenDraft('');
-          setTokenSaved(true);
-        }
-        await load(next);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : '3S 自动同步失败，可手动点「从教学平台同步」');
-      } finally {
-        setServiceBusy(false);
-      }
-    }
+    await load(next);
   };
 
   const sync = async () => {
@@ -247,23 +193,6 @@ export default function MonthlyView({
     }
   };
 
-  const syncService = async () => {
-    if (!board) return;
-    setServiceBusy(true);
-    setError(null);
-    try {
-      await syncTeachingService(board.month, tokenDraft.trim() || undefined);
-      if (tokenDraft.trim()) {
-        setTokenDraft('');
-        setTokenSaved(true);
-      }
-      await load(board.month);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '3S 同步失败');
-    } finally {
-      setServiceBusy(false);
-    }
-  };
   const openMetricDetail = async () => {
     if (!board || !cellNote || cellNote.cell.na || detailBusy) return;
     setDetailBusy(true);
@@ -350,19 +279,6 @@ export default function MonthlyView({
   if (!board) {
     return <section className="h-64 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />;
   }
-
-  const consumptionIndex = board.consumption.months.indexOf(board.month);
-  const monthHours = consumptionIndex >= 0 ? board.consumption.hours[consumptionIndex] : null;
-  const monthSubjects = consumptionIndex >= 0 ? board.consumption.subjects[consumptionIndex] : null;
-  const monthStudents = consumptionIndex >= 0 ? board.consumption.students[consumptionIndex] : null;
-  const maxHours = Math.max(1, ...board.consumption.hours);
-  // 当月还没过完（数据截止日不在月尾）时，最后一根柱子只是进行中的数，标注出来免得当成整月下滑
-  const partialMonth = (() => {
-    if (!board.dataThrough || !/^\d{4}-\d{2}-\d{2}$/.test(board.dataThrough)) return false;
-    const [yearText, monthText] = board.month.split('-').map(Number);
-    const lastDay = new Date(yearText, monthText, 0).getDate();
-    return Number(board.dataThrough.slice(8, 10)) < lastDay;
-  })();
 
   return (
     <div className="space-y-4">
@@ -660,176 +576,6 @@ export default function MonthlyView({
       <p className="-mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
         现金流是 BOSS 全部门「总业绩」，续费分析里的学管现金流只算学管名册，两者差额是非学管签单，不是数据打架。
       </p>
-
-      <section className="glass-surface rounded-2xl border p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-base font-medium text-slate-700 dark:text-slate-200">教学服务 3S · {board.month}</h3>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              教学平台（teaching）四张表，按上课日期归月；阶段评估按学期发布，同一学期各月看到的是同一批数。
-              {board.service?.syncedAt ? '上次同步 ' + board.service.syncedAt : '还没从教学平台同步过'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpenView && (
-              <button
-                type="button"
-                onClick={() => onOpenView('service3s', board.month)}
-                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                查看 3S 明细 →
-              </button>
-            )}
-            <button
-              onClick={() => void syncService()}
-              disabled={serviceBusy}
-              className="rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-60"
-            >
-              {serviceBusy ? '同步中…' : '从教学平台同步'}
-            </button>
-          </div>
-        </div>
-
-        {(tokenSaved === false || (board.service?.blocks ?? []).some((block) => block.status === 'auth_expired')) && (
-          <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
-            <p>
-              还没连上教学平台。到
-              <Link to="/renewal/upload" className="mx-1 font-medium underline">
-                数据同步中心
-              </Link>
-              用数据平台账号登录一次（BI / BOSS / 教学平台共用同一套账号），登录态会存到工作台，这里不用再单独贴
-              token；登录后回来点「从教学平台同步」即可。过期了同样在那边重登一次。
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <input
-                type="password"
-                value={tokenDraft}
-                onChange={(event) => setTokenDraft(event.target.value)}
-                placeholder="也可以直接粘贴 access-token"
-                className="w-64 rounded-lg border border-amber-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-amber-900/50 dark:bg-slate-900 dark:text-slate-200"
-              />
-              <button
-                onClick={() => void syncService()}
-                disabled={serviceBusy || tokenDraft.trim().length < 8}
-                className="rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
-              >
-                保存并同步
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {(board.service?.blocks ?? []).map((block) => {
-            const failed = block.status === 'auth_expired' || block.status === 'failed';
-            return (
-              <div key={block.code} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{block.label}</p>
-                  <p className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-50">
-                    {block.rate === null ? '—' : pct2(block.rate)}
-                  </p>
-                </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-brand-500"
-                    style={{ width: Math.max(0, Math.min(100, block.rate ?? 0)) + '%' }}
-                  />
-                </div>
-                <p className="mt-1.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                  {block.must === null
-                    ? '待同步'
-                    : block.rateLabel + ' ' + (block.uploaded ?? 0) + ' / ' + block.must + ' · ' + block.rows + ' 行'}
-                </p>
-                {failed && (
-                  <p className="mt-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">
-                    {block.status === 'auth_expired'
-                      ? '登录态失效：去「数据接入」页重新登录教学平台后再同步'
-                      : (block.message ?? '同步失败')}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-          课堂反馈 /
-          课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应考核科次，率的分子是按时完成科次（考核率），不是覆盖率。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
-        </p>
-      </section>
-      <section className="glass-surface rounded-2xl border p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h3 className="text-base font-medium text-slate-700 dark:text-slate-200">课时消耗按月</h3>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              BI 个性化辅导明细逐月落库，切月份看的是那个月自己的数
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {board.month}：{monthHours === null ? '—' : monthHours.toFixed(2) + ' h'}
-              {monthSubjects !== null ? ' · ' + monthSubjects + ' 科次' : ''}
-              {monthStudents !== null ? ' · ' + monthStudents + ' 人' : ''}
-            </p>
-            {onOpenView && (
-              <button
-                type="button"
-                onClick={() => onOpenView('consumption', board.month)}
-                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                去课时与产能 →
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="mt-4 flex items-end gap-3">
-          {board.consumption.months.map((item, index) => {
-            const hours = board.consumption.hours[index] ?? 0;
-            const active = item === board.month;
-            return (
-              <button
-                key={item}
-                onClick={() => void pickMonth(item)}
-                className="group flex min-w-0 flex-1 flex-col items-center"
-                title={
-                  item +
-                  '：' +
-                  hours.toFixed(2) +
-                  ' h' +
-                  (item === board.month && partialMonth ? '（月未过完，截至 ' + board.dataThrough + '）' : '')
-                }
-              >
-                <div className="flex h-24 w-full items-end">
-                  <div
-                    className={
-                      'w-full rounded-t ' +
-                      (active ? 'bg-brand-500' : 'bg-slate-200 group-hover:bg-brand-300 dark:bg-slate-700')
-                    }
-                    style={{ height: Math.max(4, (hours / maxHours) * 100) + '%' }}
-                  />
-                </div>
-                {/* 月份文字不许换行、上下两行各留固定高度：各柱子的起点只由 h-24 决定。 */}
-                <span
-                  className={
-                    'mt-1 flex h-4 items-center gap-1 whitespace-nowrap text-[11px] tabular-nums ' +
-                    (active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400')
-                  }
-                >
-                  {Number(item.slice(5)) + ' 月'}
-                  {active && partialMonth && (
-                    <span className="rounded bg-amber-50 px-1 text-[9px] font-medium leading-4 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300">
-                      进行中
-                    </span>
-                  )}
-                </span>
-                <span className="flex h-4 items-center whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                  {hours.toFixed(0)} h
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
 
       {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
       {reportId === null && (

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MonthlyView from './MonthlyView';
 import { renderWithProviders } from '../../test/test-utils';
@@ -167,12 +167,6 @@ describe('MonthlyView', () => {
     expect(screen.getAllByText('BI 原表').length).toBe(3);
   });
 
-  it('当月没过完时，最后一根柱子标「进行中」，不当成整月', async () => {
-    renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByText('634 h')).toBeInTheDocument();
-    expect(screen.getByText('进行中')).toBeInTheDocument();
-  });
-
   it('换月份重新取数', async () => {
     renderWithProviders(<MonthlyView reportId={4} />);
     await screen.findByText('当月续结比');
@@ -299,16 +293,6 @@ describe('MonthlyView', () => {
         timeoutMs: 480000,
       }),
     );
-  });
-
-  it('教学服务 3S 四块给率与分子分母，不只是一句「有没有数」', async () => {
-    renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByText('教学服务 3S · 2026-12')).toBeInTheDocument();
-    // pct2 保留两位：0.666 → 66.60%
-    expect(screen.getByText('66.60%')).toBeInTheDocument();
-    expect(screen.getByText('完成率 347 / 521 · 521 行')).toBeInTheDocument();
-    expect(screen.getByText('考核率 179 / 416 · 416 行')).toBeInTheDocument();
-    expect(screen.getByText(/上次同步 2026-12-12 18:20/)).toBeInTheDocument();
   });
 
   it('3S 四个维度各占一行，分别显示三个科组与校区的完成率', async () => {
@@ -485,86 +469,6 @@ describe('MonthlyView', () => {
     expect(screen.getByText(/差额是非学管签单，不是数据打架/)).toBeInTheDocument();
   });
 
-  it('没有 access-token 时给输入框，贴上就保存并同步', async () => {
-    get.mockImplementation((path: string) => {
-      if (path === '/operations/teaching/session') return Promise.resolve({ saved: false, savedAt: null });
-      return Promise.resolve({ board: board() });
-    });
-    post.mockResolvedValue({ month: '2026-12', models: [], syncedAt: '2026-12-12T10:00:00Z' });
-    renderWithProviders(<MonthlyView reportId={4} />);
-    const input = await screen.findByPlaceholderText('也可以直接粘贴 access-token');
-    await userEvent.type(input, 'tok-12345678');
-    await userEvent.click(screen.getByRole('button', { name: '保存并同步' }));
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith('/operations/teaching/sync', {
-        method: 'POST',
-        body: JSON.stringify({ month: '2026-12', token: 'tok-12345678' }),
-        timeoutMs: 180000,
-      }),
-    );
-  });
-
-  it('在数据提取页登录后切回本页，3S 面板自己消失', async () => {
-    let saved = false;
-    get.mockImplementation((path: string) => {
-      if (path === '/operations/teaching/session') {
-        return Promise.resolve({ saved, savedAt: saved ? '2026-12-13T02:00:00Z' : null });
-      }
-      return Promise.resolve({ board: board() });
-    });
-    renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByPlaceholderText('也可以直接粘贴 access-token')).toBeInTheDocument();
-
-    // 用户在旁边的标签页登录完，切回来触发 focus
-    saved = true;
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
-
-    await waitFor(() => expect(screen.queryByPlaceholderText('也可以直接粘贴 access-token')).not.toBeInTheDocument());
-  });
-
-  it('登录态失效时说清是 token 过期，不是数据没有', async () => {
-    const expired = board();
-    expired.service = {
-      done: 2,
-      total: 4,
-      missing: ['阶段评估', '课前备课'],
-      syncedAt: '2026-12-01 09:00',
-      blocks: [
-        {
-          code: 'teaching.feedback',
-          label: '课堂反馈',
-          rate: 90,
-          uploaded: 90,
-          must: 100,
-          rows: 100,
-          rateLabel: '完成率',
-          status: 'succeeded',
-          message: null,
-        },
-        {
-          code: 'teaching.tutorplan',
-          label: '个辅方案',
-          rate: null,
-          uploaded: null,
-          must: null,
-          rows: 0,
-          rateLabel: '完成率',
-          status: 'auth_expired',
-          message: '教学平台回了「查询出错」',
-        },
-      ],
-    };
-    get.mockImplementation((path: string) => {
-      if (path === '/operations/teaching/session')
-        return Promise.resolve({ saved: true, savedAt: '2026-12-01T01:00:00Z' });
-      return Promise.resolve({ board: expired });
-    });
-    renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByText('登录态失效：去「数据接入」页重新登录教学平台后再同步')).toBeInTheDocument();
-  });
-
   it('经营窗口提醒的按钮能切换经营看板的子视图', async () => {
     const onOpenView = vi.fn();
     const opportunities = {
@@ -619,7 +523,7 @@ describe('MonthlyView', () => {
     await waitFor(() => expect(onMonthChange).toHaveBeenCalledWith('2026-11'));
   });
 
-  it('营业收入、三张现金流卡和 3S/课时摘要都能带着当前月份下钻', async () => {
+  it('营业收入与三张现金流卡都能带着当前月份下钻', async () => {
     const onOpenView = vi.fn();
     const onOpenCashflow = vi.fn();
     get.mockImplementation((path: string) => {
@@ -637,9 +541,5 @@ describe('MonthlyView', () => {
     await userEvent.click(screen.getByRole('button', { name: '查看 现金流 · 按业绩部门 明细' }));
     expect(onOpenCashflow).toHaveBeenCalledTimes(3);
     expect(onOpenCashflow).toHaveBeenNthCalledWith(1, '2026-12');
-    await userEvent.click(screen.getByRole('button', { name: /查看 3S 明细/ }));
-    expect(onOpenView).toHaveBeenLastCalledWith('service3s', '2026-12');
-    await userEvent.click(screen.getByRole('button', { name: /去课时与产能/ }));
-    expect(onOpenView).toHaveBeenLastCalledWith('consumption', '2026-12');
   });
 });
