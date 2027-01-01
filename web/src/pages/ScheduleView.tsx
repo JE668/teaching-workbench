@@ -891,7 +891,7 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
       )}
       <div className="flex gap-4 overflow-x-auto p-4">
         {teacher.students.length > 0 && (
-          <aside className="w-44 shrink-0">
+          <aside className="w-64 shrink-0">
             <div className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">在读学生</div>
             <ul className="space-y-1">
               {teacher.students.map((s) => (
@@ -939,13 +939,14 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
         )}
         <div className="min-w-0 flex-1">
           <table
-            className="w-full min-w-[900px] table-fixed border-collapse text-xs"
+            className="table-fixed border-collapse text-xs"
+            style={{ width: 88 + shownIdx.length * 64 }}
             aria-label={teacher.teacher + ' 课表'}
           >
             <colgroup>
-              <col className="w-[120px]" />
+              <col className="w-[88px]" />
               {shownIdx.map((i) => (
-                <col key={i} className="w-[84px]" />
+                <col key={i} className="w-[64px]" />
               ))}
             </colgroup>
             <thead>
@@ -967,7 +968,7 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
             <tbody>
               {teacher.slots.map((slot) => (
                 <tr key={slot.time}>
-                  <th className="sticky left-0 z-10 h-16 w-[120px] border border-slate-200 bg-white/95 px-2 py-1 text-left align-middle font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
+                  <th className="sticky left-0 z-10 h-11 w-[88px] border border-slate-200 bg-white/95 px-1.5 py-1 text-left align-middle font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
                     <div className="truncate">{slot.time}</div>
                     {slot.weekendTime && (
                       <div className="truncate text-[10px] font-normal text-slate-400">周末 {slot.weekendTime}</div>
@@ -987,7 +988,7 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                             : slot.courseType || undefined
                         }
                         className={
-                          'h-16 w-[84px] max-w-[84px] overflow-hidden border border-slate-200 px-1 py-1 text-center align-middle text-[11px] leading-tight dark:border-slate-700 ' +
+                          'h-11 w-[64px] max-w-[64px] overflow-hidden border border-slate-200 px-1 py-0.5 text-center align-middle text-[11px] leading-tight dark:border-slate-700 ' +
                           (isGroupCell
                             ? 'bg-violet-50 font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-200'
                             : cell
