@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarRange, Download, ExternalLink, RefreshCw, Search, Settings, Users } from 'lucide-react';
 import { api } from '../api/client';
 import { Card, CardBody } from '../components/ui/Card';
@@ -118,57 +118,32 @@ function parseDateAxis(dates: string[]): Date[] {
   return out;
 }
 
-/** 今天在日期轴中的下标；不在范围内时取最近的日期。 */
-function todayIndex(dates: string[]): number {
+/** 今天在日期轴中的下标：命中今天则今天；不在范围内取之后的最近一天，没有则取之前的最近一天。 */
+function todayIndex(dates: string[], now: Date = new Date()): number {
   const axis = parseDateAxis(dates);
-  const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  let best = -1;
-  let bestDiff = Infinity;
+  let exact = -1;
+  let next = -1;
+  let nextDiff = Infinity;
+  let prev = -1;
+  let prevDiff = Infinity;
   axis.forEach((d, i) => {
-    if (Number.isNaN(d.getTime())) return;
-    const diff = Math.abs(d.getTime() - today);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = i;
+    const t = d.getTime();
+    if (Number.isNaN(t)) return;
+    const diff = t - today;
+    if (diff === 0) exact = i;
+    else if (diff > 0 && diff < nextDiff) {
+      nextDiff = diff;
+      next = i;
+    } else if (diff < 0 && -diff < prevDiff) {
+      prevDiff = -diff;
+      prev = i;
     }
   });
-  return best;
-}
-
-function mondayOf(d: Date): Date {
-  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const wd = copy.getDay() === 0 ? 6 : copy.getDay() - 1;
-  copy.setDate(copy.getDate() - wd);
-  return copy;
-}
-
-/** 日期轴按自然周切分（周一~周日），返回本周的下标范围。 */
-function weekRanges(dates: string[]): Array<{ from: number; to: number }> {
-  const axis = parseDateAxis(dates);
-  const ranges: Array<{ from: number; to: number }> = [];
-  let start = -1;
-  let prevMonday = -1;
-  for (let i = 0; i < axis.length; i++) {
-    const d = axis[i];
-    if (Number.isNaN(d.getTime())) continue;
-    const mon = mondayOf(d).getTime();
-    if (mon !== prevMonday) {
-      if (start >= 0) ranges.push({ from: start, to: i - 1 });
-      start = i;
-      prevMonday = mon;
-    }
-  }
-  if (start >= 0) ranges.push({ from: start, to: axis.length - 1 });
-  return ranges;
-}
-
-/** 日期所在周的下标（0 起），找不到时返回 -1。 */
-function weekIndexFor(dates: string[], dateIndex: number): number {
-  if (dateIndex < 0) return -1;
-  const ranges = weekRanges(dates);
-  const hit = ranges.findIndex((r) => dateIndex >= r.from && dateIndex <= r.to);
-  return hit;
+  if (exact >= 0) return exact;
+  if (next >= 0) return next;
+  if (prev >= 0) return prev;
+  return -1;
 }
 
 interface GroupClass {
@@ -972,6 +947,9 @@ function shownDatesForExport(_grid: ScheduleGrid, slot: GridSlot, _teacher: Grid
   return out;
 }
 
+const TIME_COL_W = 88;
+const DATE_COL_W = 64;
+
 /** 单个老师块：左侧在读学生名单 + 右侧 时段 × 日期 二维课表。 */
 function GridTeacherCard({
   teacher,
@@ -982,27 +960,12 @@ function GridTeacherCard({
   grid: ScheduleGrid;
   mode?: 'weekly' | 'dates';
 }) {
-  const { dates, weekdays, stageLabels } = grid;
+  const { dates, weekdays } = grid;
   const weeklyMode = mode === 'weekly' && !!grid.weekly;
   const [focusDate, setFocusDate] = useState<string>('');
   const focusIndex = focusDate ? dates.indexOf(focusDate) : -1;
   const totalDays = dates.length;
-  // 日期轴按自然周分页（默认停在本周），可切到任意一周或聚焦某一天
-  const weeks = useMemo(() => weekRanges(dates), [dates]);
-  const [page, setPage] = useState<number>(() => {
-    const idx = todayIndex(dates);
-    const w = weekIndexFor(dates, idx);
-    return w >= 0 ? w : 0;
-  });
-  const safePage = Math.min(Math.max(page, 0), Math.max(0, weeks.length - 1));
-  const currentRange = focusIndex >= 0 ? null : weeks[safePage];
-  const shownIdx = useMemo(() => {
-    if (weeklyMode) return grid.weekly?.weekdays.map((_, i) => i) ?? [];
-    if (focusIndex >= 0) return [focusIndex];
-    if (!currentRange) return dates.map((_, i) => i);
-    return dates.map((_, i) => i).slice(currentRange.from, currentRange.to + 1);
-  }, [currentRange, dates, focusIndex, grid.weekly, weeklyMode]);
-  const pageTotal = totalDays;
+  const todayIdx = useMemo(() => todayIndex(dates), [dates]);
   // 固定 6 个时段行：统一用 TIME_SLOTS 展示，不再显示周中时间副标签
   const slotRows = useMemo(
     () =>
@@ -1012,6 +975,27 @@ function GridTeacherCard({
       }),
     [teacher.slots],
   );
+  // 日期模式（每周课表 / 寒暑假）：整条日期轴一次性铺开，横向滚动；常规课表固定 7 列不滚动
+  const shownIdx = useMemo(() => {
+    if (weeklyMode) return grid.weekly?.weekdays.map((_, i) => i) ?? [];
+    if (focusIndex >= 0) return [focusIndex];
+    return dates.map((_, i) => i);
+  }, [dates, focusIndex, grid.weekly, weeklyMode]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // 当天（或日期轴内最近的日期）那一列滚到最左；每次刷新数据都重新定位
+  const scrollToToday = useCallback(
+    (smooth: boolean) => {
+      const el = scrollRef.current;
+      if (!el || weeklyMode) return;
+      const target = todayIdx >= 0 ? todayIdx : 0;
+      const left = target * DATE_COL_W;
+      el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+    },
+    [todayIdx, weeklyMode],
+  );
+  useEffect(() => {
+    scrollToToday(false);
+  }, [dates, mode, scrollToToday]);
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/70 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
@@ -1030,7 +1014,7 @@ function GridTeacherCard({
               onChange={(e) => setFocusDate(e.target.value)}
               className="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900"
             >
-              <option value="">全部 {pageTotal} 天</option>
+              <option value="">全部 {totalDays} 天</option>
               {dates.map((d, i) => (
                 <option key={d} value={d}>
                   {d} {weekdays[i] ?? ''}
@@ -1040,45 +1024,24 @@ function GridTeacherCard({
           </div>
         )}
       </div>
-      {!weeklyMode && weeks.length > 1 && (
-        <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50/40 px-4 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/30">
-          <button
-            type="button"
-            onClick={() => setPage(Math.max(0, safePage - 1))}
-            disabled={safePage <= 0}
-            className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300"
-          >
-            上一周
-          </button>
+      {!weeklyMode && totalDays > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/40 px-4 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/30">
           <span className="text-slate-600 dark:text-slate-300">
-            {(stageLabels?.[weeks[safePage]?.from ?? 0] ?? '').trim() || '第 ' + (safePage + 1) + ' 周'}
-            {' · '}
-            {dates[weeks[safePage]?.from ?? 0] ?? ''} ~ {dates[weeks[safePage]?.to ?? 0] ?? ''}
-            {'（' + (safePage + 1) + '/' + weeks.length + '）'}
+            {todayIdx >= 0 ? '今天 ' + dates[todayIdx] + ' · ' : ''}
+            {dates[0] ?? ''} ~ {dates[totalDays - 1] ?? ''}
+            {'（共 ' + totalDays + ' 天）'}
           </span>
           <button
             type="button"
-            onClick={() => setPage(Math.min(weeks.length - 1, safePage + 1))}
-            disabled={safePage >= weeks.length - 1}
-            className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300"
-          >
-            下一周
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setPage(weekIndexFor(dates, todayIndex(dates)) >= 0 ? weekIndexFor(dates, todayIndex(dates)) : 0)
-            }
+            onClick={() => scrollToToday(true)}
             className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 dark:border-slate-600 dark:text-slate-300"
           >
-            回到本周
+            回到今天
           </button>
-          <span className="ml-auto text-slate-400">
-            共 {pageTotal} 天 · {dates[0] ?? ''} ~ {dates[totalDays - 1] ?? ''}
-          </span>
+          <span className="ml-auto text-slate-400">左右拖动表格查看其它日期</span>
         </div>
       )}
-      <div className="flex gap-4 overflow-x-auto p-4">
+      <div className="flex gap-4 p-4">
         {teacher.students.length > 0 && (
           <aside className="w-64 shrink-0">
             <div className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">在读学生</div>
@@ -1126,16 +1089,20 @@ function GridTeacherCard({
             </ul>
           </aside>
         )}
-        <div className="min-w-0 max-w-full overflow-x-auto">
+        <div
+          ref={scrollRef}
+          className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain"
+          data-testid={weeklyMode ? 'schedule-weekly-scroll' : 'schedule-dates-scroll'}
+        >
           <table
             className="table-fixed border-collapse text-xs"
-            style={{ width: 88 + shownIdx.length * 64 }}
+            style={{ width: TIME_COL_W + shownIdx.length * DATE_COL_W }}
             aria-label={teacher.teacher + ' 课表'}
           >
             <colgroup>
-              <col className="w-[88px]" />
+              <col style={{ width: TIME_COL_W }} />
               {shownIdx.map((i) => (
-                <col key={i} className="w-[64px]" />
+                <col key={i} style={{ width: DATE_COL_W }} />
               ))}
             </colgroup>
             <thead>
@@ -1146,7 +1113,13 @@ function GridTeacherCard({
                 {shownIdx.map((i) => (
                   <th
                     key={i}
-                    className="border border-slate-200 px-1 py-1.5 text-center font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                    data-today={!weeklyMode && i === todayIdx ? 'true' : undefined}
+                    className={
+                      'border border-slate-200 px-1 py-1.5 text-center font-medium dark:border-slate-700 ' +
+                      (!weeklyMode && i === todayIdx
+                        ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200'
+                        : 'text-slate-600 dark:text-slate-300')
+                    }
                   >
                     {weeklyMode ? (
                       <div>{grid.weekly?.weekdays[i] ?? ''}</div>
