@@ -249,6 +249,13 @@ cp .env.production.example .env
 # - FRONTEND_PORT: 默认 80，不想占用 80 就改成如 10880
 # - DEFAULT_ADMIN_PASS: 修改默认密码
 # - ALLOW_REGISTRATION: 公开注册默认关闭；需要开放时设为 1
+# - 教学数据平台（可选，不填则用中性占位值）:
+#     SSO_BASE_URL / BI_BASE_URL / BOSS_BASE_URL / TEACHING_BASE_URL
+#     BRANCH_ID / BRANCH_NAME / CAMPUS_ID / CAMPUS_NAME
+#     DEPT_MATH_ID / DEPT_SCIENCE_ID / DEPT_ARTS_ID
+# - 金山文档课表（NAS 同步用）:
+#     KINGSOFT_DOCS_TOKEN（金山文档 Skill 的 Token，容器里没有系统钥匙串）
+#     WINTER_FILE_ID / WINTER_DOC_URL（寒假课表文档 ID 与链接，可留空后在页面保存配置）
 ```
 
 公开注册默认关闭：不设置 `ALLOW_REGISTRATION` 时，`POST /api/auth/register` 返回 403，账号由管理员登录后在「系统设置 → 账号管理」中创建。需要开放时显式设为 `1`（也接受 `true` / `yes` / `on`）。

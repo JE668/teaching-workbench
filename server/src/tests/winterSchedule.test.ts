@@ -10,7 +10,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { explainKdocsCliFailure, parseWinterSchedule, resolveKdocsCli } from '../renewal/winterSchedule.js';
+import {
+  explainKdocsCliFailure,
+  parseWinterSchedule,
+  redactWinterConfigs,
+  resolveKdocsCli,
+} from '../renewal/winterSchedule.js';
 
 /** 构造行：空 grid，指定 (row, col) 赋值。 */
 function makeGrid(rows: Record<string, string>): string[][] {
@@ -173,5 +178,31 @@ describe('explainKdocsCliFailure', () => {
     const msg = explainKdocsCliFailure({ stderr: 'boom: something odd', stdout: '' });
     assert.ok(msg.includes('kdocs-cli 调用失败'), msg);
     assert.ok(msg.includes('boom'), msg);
+  });
+});
+
+describe('redactWinterConfigs', () => {
+  const configs = [
+    {
+      stage: 'winter',
+      name: '寒假课表',
+      fileId: 'FILE_SECRET_ID',
+      sheetId: 1,
+      docUrl: 'https://www.kdocs.cn/l/secret-link',
+      enabled: true,
+    },
+  ];
+
+  test('管理员拿到完整配置', () => {
+    const out = redactWinterConfigs(configs, true);
+    assert.equal(out[0].fileId, 'FILE_SECRET_ID');
+    assert.equal(out[0].docUrl, 'https://www.kdocs.cn/l/secret-link');
+  });
+
+  test('普通用户拿不到 fileId 与文档链接', () => {
+    const out = redactWinterConfigs(configs, false);
+    assert.equal(out[0].fileId, '');
+    assert.equal(out[0].docUrl, undefined);
+    assert.equal(out[0].name, '寒假课表');
   });
 });
