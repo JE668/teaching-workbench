@@ -57,7 +57,44 @@ export interface WinterGridSlot {
 
 export interface WinterGridStudent {
   name: string;
+  /** 学校简称（来自左侧名单年级列，如 迪茵/华辰），无则空。 */
+  school?: string;
+  /** 年级（如 高三/初二），来自左侧名单年级列。 */
   grade: string;
+  /** 原始年级文本（如 迪茵高三 6）。 */
+  gradeRaw?: string;
+}
+
+/** 解析左侧名单年级列：学校简称 + 年级 + 班号（如 迪茵高三 6）。 */
+function parseGradeText(raw: string): { school: string; grade: string } {
+  const text = String(raw || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text || /^\d+$/.test(text)) return { school: '', grade: '' };
+  const m = text.match(/^([\u4e00-\u9fa5A-Za-z]+?)(初[一二三]|高[一二三]|[一二三四五六]年级)\s*(\d*)$/);
+  if (!m) return { school: '', grade: text };
+  return { school: m[1], grade: m[2] };
+}
+
+/** 拆开右侧格子里的学生名：一对二 甲+乙 → [甲, 乙]；顿号分隔同理。 */
+function splitCellStudents(raw: string): string[] {
+  const s = String(raw || '')
+    .replace(/\n/g, ' ')
+    .trim();
+  if (!s) return [];
+  if (/\+/.test(s)) {
+    return s
+      .split('+')
+      .map((x) => x.replace(/^\s*一对二\s*/, '').trim())
+      .filter(Boolean);
+  }
+  if (/、/.test(s)) {
+    return s
+      .split('、')
+      .map((x) => x.trim())
+      .filter(Boolean);
+  }
+  return [s];
 }
 
 /** 原表结构的完整课表：日期轴 + 老师块。 */
@@ -268,6 +305,24 @@ export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
   }
 
   const teachers: WinterGridTeacher[] = [];
+  // 全局 学生名 → 学校简称/年级 映射（来自所有老师块左侧名单，用于补全右侧格子里的学生）
+  const globalGrade = new Map<string, { school: string; grade: string; gradeRaw: string }>();
+  for (const entry of byTeacher.values()) {
+    for (const r of entry.rows) {
+      const row = grid[r] || [];
+      for (let c = 0; c <= 8; c += 2) {
+        const raw = String(row[c] || '').trim();
+        if (!raw) continue;
+        const gradeRaw = String(row[c + 1] || '').trim();
+        for (const name of splitCellStudents(raw)) {
+          if (!name || isClassPlaceholder(name) || HEADER_TEXTS.has(name.replace(/\n/g, ''))) continue;
+          if (globalGrade.has(name)) continue;
+          const parsed = parseGradeText(gradeRaw);
+          globalGrade.set(name, { school: parsed.school, grade: parsed.grade, gradeRaw });
+        }
+      }
+    }
+  }
   for (const entry of byTeacher.values()) {
     const mainCounts: Record<string, number> = {};
     for (const r of entry.rows) {
@@ -278,7 +333,24 @@ export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
     const subject = top ? top[0] : normalizeTeacherName(entry.teacher).split(' ')[0] || '';
 
     const slots: WinterGridSlot[] = [];
-    const studentMap = new Map<string, string>();
+    // 左侧名单（本老师块）：姓名 → 学校简称/年级
+    const localGrade = new Map<string, { school: string; grade: string; gradeRaw: string }>();
+    for (const r of entry.rows) {
+      const row = grid[r] || [];
+      for (let c = 0; c <= 8; c += 2) {
+        const raw = String(row[c] || '').trim();
+        if (!raw) continue;
+        const gradeRaw = String(row[c + 1] || '').trim();
+        for (const name of splitCellStudents(raw)) {
+          if (!name || isClassPlaceholder(name) || HEADER_TEXTS.has(name.replace(/\n/g, ''))) continue;
+          if (localGrade.has(name)) continue;
+          const parsed = parseGradeText(gradeRaw);
+          localGrade.set(name, { school: parsed.school, grade: parsed.grade, gradeRaw });
+        }
+      }
+    }
+    // 右侧有课格子汇总：姓名去重（按出现顺序）
+    const studentMap = new Map<string, WinterGridStudent>();
     let sessions = 0;
     for (const r of entry.rows) {
       const row = grid[r] || [];
@@ -286,27 +358,34 @@ export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
       const courseType = String(row[11] || '')
         .replace(/\n/g, ' ')
         .trim();
-      // 左侧在读/春季学生名单（偶数列=姓名，奇数列=年级）
-      for (let c = 0; c <= 8; c += 2) {
-        const name = String(row[c] || '').trim();
-        if (!name || isClassPlaceholder(name) || HEADER_TEXTS.has(name.replace(/\n/g, ''))) continue;
-        if (!studentMap.has(name)) studentMap.set(name, String(row[c + 1] || '').trim());
-      }
       if (!TIME_SLOT_RE.test(time)) continue;
-      const cells = dateCols.map((c) =>
-        String(row[c] || '')
+      const cells: string[] = [];
+      for (const c of dateCols) {
+        const text = String(row[c] || '')
           .replace(/\n/g, ' ')
-          .trim(),
-      );
-      sessions += cells.filter(Boolean).length;
+          .trim();
+        cells.push(text);
+        if (!text) continue;
+        sessions += 1;
+        for (const name of splitCellStudents(text)) {
+          if (!name || studentMap.has(name)) continue;
+          const info = localGrade.get(name) ?? globalGrade.get(name);
+          studentMap.set(name, {
+            name,
+            school: info?.school || undefined,
+            grade: info?.grade || '',
+            gradeRaw: info?.gradeRaw,
+          });
+        }
+      }
       slots.push({ time, courseType, cells });
     }
-    if (slots.length === 0 && studentMap.size === 0) continue;
+    if (slots.length === 0) continue;
     teachers.push({
       teacher: entry.teacher,
       subject,
       slots,
-      students: [...studentMap.entries()].map(([name, grade]) => ({ name, grade })),
+      students: [...studentMap.values()],
       sessions,
     });
   }

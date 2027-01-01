@@ -157,9 +157,11 @@ function makeScheduleGrid(): string[][] {
   put(6, 14, '余一');
   put(6, 15, '陈二');
   put(6, 0, '雷三');
-  put(6, 1, '高三 3');
+  put(6, 1, '迪茵高三 6');
   put(6, 2, '三-数学-基础');
   put(6, 3, ' 8');
+  put(6, 4, '余一');
+  put(6, 5, '华辰高一 2');
   put(7, 10, '数学\n罗老师\n(科组长)');
   put(7, 11, '限4段');
   put(7, 12, '10:00-12:00');
@@ -185,7 +187,7 @@ describe('parseWinterScheduleGrid', () => {
     assert.deepEqual(g.stages, ['A段 集中公办小初', 'B段 高三优先/高中']);
   });
 
-  test('老师块按时段×日期展开，保留课程类型与在读学生', () => {
+  test('老师块按时段×日期展开，学生名单由右侧有课格子汇总', () => {
     const g = parseWinterScheduleGrid(makeScheduleGrid());
     assert.equal(g.teachers.length, 2);
     const math = g.teachers.find((t) => t.teacher.includes('罗老师'));
@@ -197,14 +199,34 @@ describe('parseWinterScheduleGrid', () => {
     assert.deepEqual(math.slots[0].cells, ['余一', '余一', '陈二']);
     assert.equal(math.slots[1].time, '10:00-12:00');
     assert.equal(math.sessions, 3);
-    // 在读学生名单：雷三 带年级，班级占位名被过滤
-    assert.deepEqual(math.students, [{ name: '雷三', grade: '高三 3' }]);
+    // 学生名单来自右侧格子去重汇总：余一（学校 华辰/年级 高一）、陈二（无名单信息）
+    assert.deepEqual(
+      math.students.map((s) => ({ name: s.name, school: s.school ?? '', grade: s.grade })),
+      [
+        { name: '余一', school: '华辰', grade: '高一' },
+        { name: '陈二', school: '', grade: '' },
+      ],
+    );
+    // 左侧名单里但右侧无课的学生（雷三）不进入列表
+    assert.ok(!math.students.some((s) => s.name === '雷三'));
     // 第二位老师
     const phys = g.teachers.find((t) => t.teacher.includes('周老师'));
     assert.ok(phys);
     assert.equal(phys.subject, '物理');
     assert.equal(phys.slots[0].cells[0], '学生B');
     assert.equal(phys.slots[0].cells[1], '');
+  });
+
+  test('一对二格子拆分为多个学生并去重', () => {
+    const grid = makeScheduleGrid();
+    grid[6][15] = '一对二 甲+乙';
+    grid[7][15] = '一对二 甲+乙';
+    const g = parseWinterScheduleGrid(grid);
+    const math = g.teachers.find((t) => t.teacher.includes('罗老师'));
+    assert.ok(math);
+    const names = math.students.map((s) => s.name);
+    assert.ok(names.includes('甲') && names.includes('乙'));
+    assert.equal(names.filter((n) => n === '甲').length, 1);
   });
 
   test('无日期表头时返回空 teachers', () => {

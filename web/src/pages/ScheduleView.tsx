@@ -26,7 +26,9 @@ interface GridSlot {
 }
 interface GridStudent {
   name: string;
+  school?: string;
   grade: string;
+  gradeRaw?: string;
 }
 interface GridTeacher {
   teacher: string;
@@ -550,7 +552,10 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                   className="flex items-baseline justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-xs dark:bg-slate-800/60"
                 >
                   <span className="font-medium text-slate-700 dark:text-slate-200">{s.name}</span>
-                  {s.grade && <span className="shrink-0 text-[10px] text-slate-400">{s.grade}</span>}
+                  <span className="flex shrink-0 items-baseline gap-1 text-[10px] text-slate-400">
+                    {s.school && <span className="font-medium text-slate-500 dark:text-slate-300">{s.school}</span>}
+                    {s.grade && <span>{s.grade}</span>}
+                  </span>
                 </li>
               ))}
             </ul>
