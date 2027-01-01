@@ -123,6 +123,8 @@ services:
       - ADMIN_USERNAMES=${ADMIN_USERNAMES:-}
       - TEACHING_SUPERVISOR_USERNAMES=${TEACHING_SUPERVISOR_USERNAMES:-}
       - METRICS_TOKEN=${METRICS_TOKEN:-}
+      # 群晖网盘入口外链地址（可选，留空则导航入口置灰）。
+      - NAS_URL=${NAS_URL:-}
       - AI_METRICS_RETAIN_DAYS=${AI_METRICS_RETAIN_DAYS:-90}
       - AI_STREAM_IDLE_TIMEOUT_MS=${AI_STREAM_IDLE_TIMEOUT_MS:-60000}
       # 金山文档同步（寒假课表）认证。镜像内置 kdocs-cli，容器里没有系统钥匙串，

@@ -44,6 +44,7 @@ import parentViewRoutes from './routes/parentView.js';
 import lessonPlannerRoutes from './routes/lessonPlanner.js';
 import teachingReviewRoutes from './routes/teachingReview.js';
 import volunteerInfoRoutes from './routes/volunteerInfo.js';
+import nasRoutes from './routes/nas.js';
 
 /**
  * 创建 Express 应用（不启动监听）。
@@ -294,6 +295,8 @@ export async function createApp() {
   app.get('/api/health', (req, res) => {
     res.status(200).end();
   });
+
+  app.use('/api/nas', authMiddleware, nasRoutes);
 
   // 必须在 app.use('/api', authMiddleware, uploadRoutes) 前注册：
   // 该全局中间件会拦截所有后续 /api 请求，而家长 token 页面需要公开访问。

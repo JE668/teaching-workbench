@@ -29,9 +29,12 @@ import {
   ChevronDown,
   ClipboardList,
   HardDriveDownload,
+  HardDrive,
+  ExternalLink,
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import { OfflineBanner } from './OfflineBanner';
 import { useUIStore } from '../store';
@@ -142,6 +145,22 @@ function Layout() {
   const { theme, toggleTheme } = useTheme();
   const { sidebarCollapsed, toggleSidebarCollapsed, setPaletteOpen } = useUIStore();
   const isAdmin = user?.role === 'admin';
+  // 群晖网盘入口：地址由部署机 .env 的 NAS_URL 提供，接口只返回当前登录用户可见的地址。
+  const [nasUrl, setNasUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ configured: boolean; url: string | null }>('/nas/status')
+      .then((res) => {
+        if (!cancelled) setNasUrl(res.url || null);
+      })
+      .catch(() => {
+        if (!cancelled) setNasUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // 仅管理员能看到「账号管理」。普通用户的导航分组保持原样，不能靠直接输入 URL 进页（App 的 AdminRoute 也会拦）。
   const visibleNavGroups = isAdmin
     ? navGroups.map((group) =>
@@ -251,6 +270,37 @@ function Layout() {
             ))}
           </div>
         ))}
+        <div className="mt-2 border-t border-neutral-100 pt-2 dark:border-slate-800">
+          {nasUrl ? (
+            <a
+              href={nasUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={sidebarCollapsed ? '群晖网盘' : undefined}
+              className="group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-500 transition-all duration-200 hover:bg-neutral-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            >
+              <HardDrive
+                className="h-[18px] w-[18px] shrink-0 text-slate-500 transition-all duration-200 group-hover:scale-110 group-hover:text-brand-600 dark:text-slate-400"
+                aria-hidden="true"
+              />
+              {!sidebarCollapsed && (
+                <>
+                  <span className="flex-1 truncate">群晖网盘</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                </>
+              )}
+            </a>
+          ) : (
+            <span
+              title="管理员尚未配置 NAS_URL"
+              aria-disabled="true"
+              className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 dark:text-slate-600"
+            >
+              <HardDrive className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed && <span className="truncate">群晖网盘</span>}
+            </span>
+          )}
+        </div>
       </nav>
 
       {/* 底部信息 */}

@@ -42,6 +42,14 @@ vi.mock('../store', () => ({
 
 vi.mock('./OfflineBanner', () => ({ OfflineBanner: () => <div data-testid="offline-banner" /> }));
 
+const nasState = vi.hoisted(() => ({ url: null as string | null }));
+
+vi.mock('../api/client', () => ({
+  api: {
+    get: vi.fn(() => Promise.resolve({ configured: Boolean(nasState.url), url: nasState.url })),
+  },
+}));
+
 const renderAt = (path = '/') =>
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -60,6 +68,7 @@ describe('Layout 壳层', () => {
     state.theme = 'light';
     state.username = 'admin';
     state.role = 'user';
+    nasState.url = null;
   });
 
   it('渲染主导航分组与出口内容', () => {
@@ -168,5 +177,21 @@ describe('Layout 壳层', () => {
   it('子路由优先匹配更长的菜单路径', () => {
     renderAt('/renewal');
     expect(document.title).toBe('续费分析 · 教学工作台');
+  });
+
+  it('配置了 NAS_URL 时导航底部出现群晖网盘外链', async () => {
+    nasState.url = 'https://nas.example.test:5001/';
+    renderAt('/');
+    const link = await screen.findByRole('link', { name: /群晖网盘/ });
+    expect(link.getAttribute('href')).toBe('https://nas.example.test:5001/');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('未配置 NAS_URL 时群晖网盘入口置灰不可点击', async () => {
+    nasState.url = null;
+    renderAt('/');
+    await screen.findByText('群晖网盘');
+    expect(screen.queryByRole('link', { name: /群晖网盘/ })).not.toBeInTheDocument();
   });
 });
