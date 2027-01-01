@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   explainKdocsCliFailure,
+  getWinterConfigs,
   parseDetailStudents,
   parseManagerLegend,
   parseWinterScheduleGrid,
@@ -19,9 +20,11 @@ import {
   redactWinterConfigs,
   resolveKdocsCli,
   resolveFileIdFromUrl,
+  saveWinterConfigs,
   toCssColor,
 } from '../renewal/winterSchedule.js';
 import type { RangeCell } from '../renewal/winterSchedule.js';
+import { initRenewalDb } from '../renewal/db.js';
 
 /** 构造行：空 grid，指定 (row, col) 赋值。 */
 function makeGrid(rows: Record<string, string>): string[][] {
@@ -424,5 +427,46 @@ describe('redactWinterConfigs', () => {
     assert.equal(out[0].fileId, '');
     assert.equal(out[0].docUrl, undefined);
     assert.equal(out[0].name, '寒假课表');
+  });
+});
+
+describe('saveWinterConfigs', () => {
+  initRenewalDb();
+
+  test('fileId 可留空，只要填了文档链接（同步时自动解析）', () => {
+    const saved = saveWinterConfigs(9001, [
+      {
+        stage: 'spring',
+        name: '春季课表',
+        fileId: '',
+        sheetId: 1,
+        docUrl: 'https://www.kdocs.cn/l/abc',
+        enabled: true,
+      },
+    ]);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].stage, 'spring');
+    assert.equal(saved[0].docUrl, 'https://www.kdocs.cn/l/abc');
+    assert.equal(saved[0].fileId, '');
+  });
+
+  test('fileId 与文档链接都为空时报错', () => {
+    assert.throws(
+      () => saveWinterConfigs(9002, [{ stage: 'spring', name: '春季课表', fileId: '', sheetId: 1, enabled: true }]),
+      /file_id 不能为空/,
+    );
+  });
+
+  test('保存多个阶段后都能读回（多课表记忆在库）', () => {
+    saveWinterConfigs(9003, [
+      { stage: 'winter', name: '寒假课表', fileId: '', sheetId: 1, docUrl: 'https://www.kdocs.cn/l/a', enabled: true },
+      { stage: 'spring', name: '春季课表', fileId: '', sheetId: 2, docUrl: 'https://www.kdocs.cn/l/b', enabled: true },
+    ]);
+    const back = getWinterConfigs(9003);
+    assert.deepEqual(
+      back.map((c) => c.stage),
+      ['spring', 'winter'],
+    );
+    assert.equal(back.find((c) => c.stage === 'spring')?.sheetId, 2);
   });
 });

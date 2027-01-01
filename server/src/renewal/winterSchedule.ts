@@ -908,7 +908,9 @@ export function saveWinterConfigs(userId: number, configs: WinterStageConfig[]):
     if (seen.has(c.stage)) throw new Error('阶段标识重复：' + c.stage);
     seen.add(c.stage);
     if (!c.name) throw new Error('阶段名称不能为空');
-    if (!c.fileId) throw new Error(c.stage + ' 的 file_id 不能为空');
+    // fileId 可留空：只要填了文档链接，同步时会自动解析 file_id；两者都空才报错。
+    if (!c.fileId && !c.docUrl?.trim())
+      throw new Error(c.stage + ' 的 file_id 不能为空（可填文档链接，同步时自动解析）');
     if (!Number.isInteger(c.sheetId) || c.sheetId < 1) throw new Error(c.stage + ' 的 sheet_id 必须为正整数');
   }
   const upsert = renewalDb.prepare(`
@@ -959,7 +961,7 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
         throw new Error(
           '阶段「' +
             config.name +
-            '」未配置金山文档 fileId，请在 .env 设置 WINTER_FILE_ID（或用 WINTER_DOC_URL 填文档链接，同步时自动解析）',
+            '」未配置金山文档 fileId：请在页面「管理配置」里填文档链接或 file_id（.env 的 WINTER_FILE_ID 仅用于默认寒假阶段）',
         );
       }
       const rangeData = await fetchGrid(fileId, config.sheetId, 'full');

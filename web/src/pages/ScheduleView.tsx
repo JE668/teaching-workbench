@@ -92,12 +92,12 @@ export default function ScheduleView() {
   const [savingConfig, setSavingConfig] = useState(false);
   const [configDraft, setConfigDraft] = useState<WinterStageConfig[]>([]);
 
-  const load = async () => {
+  const load = async (targetStage: string = stage) => {
     setLoading(true);
     setError(null);
     try {
       const res = await api.get<ScheduleResponse>(
-        '/renewal/analytics/winter-schedule' + (stage ? '?stage=' + encodeURIComponent(stage) : ''),
+        '/renewal/analytics/winter-schedule' + (targetStage ? '?stage=' + encodeURIComponent(targetStage) : ''),
       );
       setRows(res.rows ?? []);
       setGrid(res.grid ?? null);
@@ -118,6 +118,21 @@ export default function ScheduleView() {
       setConfigMsg(err instanceof Error ? err.message : '读取阶段配置失败');
     }
   }
+  async function refreshStages(preferStage?: string) {
+    try {
+      const res = await api.get<{ stages: StageInfo[] }>('/renewal/analytics/winter-schedule/stages');
+      if (res.stages.length > 0) {
+        setStages(res.stages);
+        if (preferStage && res.stages.some((s) => s.stage === preferStage)) {
+          setStage(preferStage);
+        } else {
+          setStage((prev) => (res.stages.some((s) => s.stage === prev) ? prev : res.stages[0].stage));
+        }
+      }
+    } catch {
+      /* stages 拉取失败不阻断主列表 */
+    }
+  }
   function openConfig() {
     setShowConfig(true);
     setConfigMsg(null);
@@ -134,7 +149,10 @@ export default function ScheduleView() {
       setStageConfigs(res.configs);
       setConfigDraft(res.configs.map((c) => ({ ...c })));
       setConfigMsg('配置已保存');
-      await load();
+      const firstEnabled = res.configs.find((c) => c.enabled)?.stage;
+      const nextStage = firstEnabled ?? stage;
+      await refreshStages(nextStage);
+      await load(nextStage);
     } catch (err) {
       setConfigMsg(err instanceof Error ? err.message : '保存配置失败');
     } finally {
@@ -193,13 +211,18 @@ export default function ScheduleView() {
     let alive = true;
     (async () => {
       try {
-        const res = await api.get<{ stages: StageInfo[] }>('/renewal/analytics/winter-schedule/stages');
-        if (alive && res.stages.length > 0) {
-          setStages(res.stages);
-          setStage((prev) => (res.stages.some((s) => s.stage === prev) ? prev : res.stages[0].stage));
+        const [stagesRes, cfgRes] = await Promise.all([
+          api.get<{ stages: StageInfo[] }>('/renewal/analytics/winter-schedule/stages'),
+          api.get<ConfigResponse>('/renewal/analytics/winter-schedule/config'),
+        ]);
+        if (!alive) return;
+        if (cfgRes.configs.length > 0) setStageConfigs(cfgRes.configs);
+        if (stagesRes.stages.length > 0) {
+          setStages(stagesRes.stages);
+          setStage((prev) => (stagesRes.stages.some((s) => s.stage === prev) ? prev : stagesRes.stages[0].stage));
         }
       } catch {
-        /* stages 拉取失败不阻断主列表 */
+        /* stages/config 拉取失败不阻断主列表 */
       }
     })();
     return () => {
@@ -431,7 +454,8 @@ export default function ScheduleView() {
       <Modal open={showConfig} onClose={() => setShowConfig(false)} title="课表阶段配置">
         <div className="space-y-3">
           <p className="text-xs text-slate-500">
-            每个阶段对应一张金山课表。同步时按启用阶段逐一拉取并写入 winter_schedule（仅替换该阶段）。
+            每个阶段对应一张金山课表，配置保存在本账号下（换设备也会记住）。file_id
+            可留空，填文档链接即可，同步时会自动解析。
           </p>
           <div className="space-y-2">
             {configDraft.map((cfg, i) => (
@@ -467,6 +491,7 @@ export default function ScheduleView() {
                       <input
                         type="text"
                         value={cfg.fileId}
+                        placeholder="留空则同步时从文档链接自动解析"
                         onChange={(e) => {
                           const next = configDraft.map((c, j) => (j === i ? { ...c, fileId: e.target.value } : c));
                           setConfigDraft(next);
