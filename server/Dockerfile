@@ -28,7 +28,9 @@ WORKDIR /app
 # tzdata 不能省：SQLite 的 datetime('now',...) 依赖容器时区，
 # 不设 TZ 时容器默认是 UTC，所有时间戳会比北京时间慢 8 小时。
 # 代码里已改用显式 '+8 hours' 兜底，这里设 TZ 是双保险。
-RUN apt-get update && apt-get install -y --no-install-recommends     wget tzdata     && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime     && echo 'Asia/Shanghai' > /etc/timezone     && rm -rf /var/lib/apt/lists/*
+# ca-certificates 不能省：kdocs-cli 的下载走 https，slim 基础镜像里没有 CA 根证书，
+# 缺它时 wget 直接以 exit code 5（SSL verification failure）失败。
+RUN apt-get update && apt-get install -y --no-install-recommends     wget tzdata ca-certificates     && update-ca-certificates     && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime     && echo 'Asia/Shanghai' > /etc/timezone     && rm -rf /var/lib/apt/lists/*
 
 ENV TZ=Asia/Shanghai
 
@@ -70,8 +72,8 @@ RUN set -eux; \
     case "${TARGETARCH}" in amd64|arm64) arch="${TARGETARCH}" ;; *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; esac; \
     base="https://wpsai.wpscdn.cn/skillhub/pro/v${KDOCS_CLI_VERSION}/releases"; \
     file="kdocs-cli-${KDOCS_CLI_VERSION}-linux-${arch}.tar.gz"; \
-    wget -qO "/tmp/${file}" "${base}/${file}"; \
-    wget -qO /tmp/kdocs-checksums.txt "${base}/checksums.txt"; \
+    wget --tries=3 --timeout=30 -O "/tmp/${file}" "${base}/${file}"; \
+    wget --tries=3 --timeout=30 -O /tmp/kdocs-checksums.txt "${base}/checksums.txt"; \
     expected="$(awk -v f="${file}" '$2 == f { print $1; exit }' /tmp/kdocs-checksums.txt)"; \
     test -n "${expected}"; \
     echo "${expected}  /tmp/${file}" | sha256sum -c -; \
