@@ -166,6 +166,28 @@ test('行数波动超过 35% 拒绝覆盖，库里保留上一版好数据', asy
   }
 });
 
+test('月初小基数增长（4 行 → 10 行）放行，不再误拦', async () => {
+  saveSessionFromCookieHeader(COOKIE, undefined, 108);
+  try {
+    stubReports(
+      [subjectRow('STU1', '是'), subjectRow('STU2', '否'), subjectRow('STU3', '否'), subjectRow('STU4', '否')],
+      [studentRow('STU1', '是')],
+    );
+    const ok = await runBiSync(108, { sumMonth: 202701 });
+    assert.equal(ok.status, 'succeeded');
+    const reportId = ok.reportId!;
+
+    const grown = Array.from({ length: 10 }, (_, i) => subjectRow('STU' + (i + 1), i === 0 ? '是' : '否'));
+    stubReports(grown, [studentRow('STU1', '是')]);
+    const second = await runBiSync(108, { sumMonth: 202701 });
+    assert.equal(second.status, 'succeeded');
+    assert.equal(second.subjectRows, 10);
+    assert.deepEqual(detailCounts(reportId), { subject: 10, student: 1 });
+  } finally {
+    restoreFetch();
+  }
+});
+
 test('BI 返回 0 行时判失败，不把上一版数据清空', async () => {
   saveSessionFromCookieHeader(COOKIE, undefined, 104);
   try {

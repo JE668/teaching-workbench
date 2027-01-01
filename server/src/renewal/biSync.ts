@@ -58,6 +58,8 @@ export class BiSyncError extends Error {
 
 /** 单月行数相对上次波动超过这个比例就拒绝写入（判为口径/参数错误）。 */
 const ROW_SWING_LIMIT = 0.35;
+/** 上次行数不超过这个数时，百分比波动没有意义（月初一两行变三行就是 200%）。 */
+const ROW_SWING_MIN_BASE = 10;
 
 /** 同一进程内串行执行，避免「登录钩子 + 手动刷新」同时写同一个月份。 */
 const inFlight = new Map<string, Promise<BiSyncResult>>();
@@ -120,9 +122,17 @@ function currentDetailCounts(reportId: number): { subject: number; student: numb
   return { subject: Number(subject?.n ?? 0), student: Number(student?.n ?? 0) };
 }
 
-function assertRowSwing(prev: { subject: number; student: number }, next: { subject: number; student: number }): void {
+function assertRowSwing(
+  prev: { subject: number; student: number },
+  next: { subject: number; student: number },
+  statMonth: string,
+  now: string,
+): void {
   const check = (label: string, before: number, after: number): void => {
     if (before <= 0) return; // 首月没有可比基数
+    // 增长且基数小/当月累积时放行：月初一两行变三行就是 200%；
+    // 只有行数骤降才可能是口径变窄或参数写错，始终拦截。
+    if (after >= before && (before <= ROW_SWING_MIN_BASE || statMonth === now)) return;
     const delta = Math.abs(after - before) / before;
     if (delta > ROW_SWING_LIMIT) {
       throw new BiSyncError(
@@ -320,7 +330,12 @@ export async function runBiSync(
       const target = pickTargetReport(userId, statMonth);
       reportId = target.reportId;
       const prev = currentDetailCounts(reportId);
-      assertRowSwing(prev, { subject: snapshot.subjectRows.length, student: snapshot.studentRows.length });
+      assertRowSwing(
+        prev,
+        { subject: snapshot.subjectRows.length, student: snapshot.studentRows.length },
+        statMonth,
+        sumMonthToStatMonth(currentSumMonth()),
+      );
 
       writeSnapshot(reportId, snapshot, target.mergedIntoExcel);
 

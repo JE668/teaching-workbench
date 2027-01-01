@@ -141,6 +141,25 @@ test('行数波动超过阈值时拒绝覆盖，旧数据保持不动', async ()
   }
 });
 
+test('月初小基数增长（1 行 → 3 行）放行，不再误拦', async () => {
+  saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 206);
+  try {
+    stub([bonusRow('学管乙', 98)]);
+    const first = await runBossSync(206, { statMonth: '2027-01' });
+    assert.equal(first.status, 'succeeded');
+    const reportId = first.reportId!;
+
+    stub([bonusRow('学管乙', 98), bonusRow('沈老师', 2645), bonusRow('学管丙', 98)]);
+    const second = await runBossSync(206, { statMonth: '2027-01' });
+    assert.equal(second.status, 'succeeded');
+    assert.equal(second.perfRows, 3);
+    assert.equal(liveCount(reportId), 3);
+  } finally {
+    restoreFetch();
+    clearBossSession(206);
+  }
+});
+
 test('0 行记「无业绩」而不是失败，也不洗掉已有数据', async () => {
   // 早年月份（2015-01 这种）Boss 里本来没签约。记成 failed 的话月份表会显示红色「失败」，
   // 用户会去重授权，其实是没业务。

@@ -41,6 +41,8 @@ export interface BossSyncResult {
 }
 
 const ROW_SWING_LIMIT = 0.35;
+/** 上次行数不超过这个数时，百分比波动没有意义（月初一两行变三行就是 200%）。 */
+const ROW_SWING_MIN_BASE = 10;
 const inFlight = new Map<string, Promise<BossSyncResult>>();
 
 export function isBossSyncRunning(userId?: number): boolean {
@@ -68,8 +70,11 @@ function currentDepositCount(reportId: number): number {
   return Number(row?.n ?? 0);
 }
 
-function assertRowSwing(before: number, after: number): void {
+function assertRowSwing(before: number, after: number, statMonth: string, now: string): void {
   if (before <= 0) return;
+  // 增长且基数小/当月累积时放行：1 行 → 3 行是 200%，月初天天都在发生；
+  // 只有行数骤降才可能是口径变窄或参数写错，始终拦截。
+  if (after >= before && (before <= ROW_SWING_MIN_BASE || statMonth === now)) return;
   const delta = Math.abs(after - before) / before;
   if (delta > ROW_SWING_LIMIT) {
     throw new BiQueryError(
@@ -286,7 +291,9 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
         return emptyResult('empty', statMonth, emptyMessage, durationMs);
       }
       const target = pickTargetReport(userId, statMonth);
-      if (perf.rows.length > 0) assertRowSwing(currentPerfCount(target.reportId), perf.rows.length);
+      if (perf.rows.length > 0) {
+        assertRowSwing(currentPerfCount(target.reportId), perf.rows.length, statMonth, currentStatMonth());
+      }
       // 预存券不做拦截式波动保护：Excel 批次里可能有手工补的券、也可能导了更宽的窗口，
       // BOSS 实时值才是真值；拦下来会让「同步数据」整次失败，比覆盖更糟。只在骤降时留痕。
       const depositBefore = currentDepositCount(target.reportId);
