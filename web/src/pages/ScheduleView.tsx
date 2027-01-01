@@ -143,7 +143,7 @@ export default function ScheduleView() {
   async function prefetchSheets(key: string, fileIdIn: string, docUrlIn?: string) {
     try {
       let fileId = fileIdIn?.trim();
-      if (!fileId && docUrlIn?.trim()) {
+      if (docUrlIn?.trim()) {
         const resolved = await api.post<{ fileId: string }>('/renewal/analytics/winter-schedule/resolve-file-id', {
           url: docUrlIn.trim(),
         });
@@ -183,10 +183,10 @@ export default function ScheduleView() {
     setSavingConfig(true);
     setConfigMsg(null);
     try {
-      // 保存前先把填了链接但没填 file_id 的条目解析掉
+      // 保存前统一解析文档链接：只要填了链接就以链接为准（替换链接时也能更新 file_id）
       const draft = configDraft.map((c) => ({ ...c }));
       for (const c of draft) {
-        if (!c.fileId?.trim() && c.docUrl?.trim()) {
+        if (c.docUrl?.trim()) {
           const resolved = await api.post<{ fileId: string }>('/renewal/analytics/winter-schedule/resolve-file-id', {
             url: c.docUrl.trim(),
           });
