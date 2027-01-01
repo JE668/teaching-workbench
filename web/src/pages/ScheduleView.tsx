@@ -557,7 +557,8 @@ export default function ScheduleView() {
         <div className="space-y-3">
           <p className="text-xs text-slate-500">
             每个阶段对应一张金山课表，配置保存在本账号下（换设备也会记住）。file_id
-            可留空，填文档链接即可，同步时会自动解析。
+            可留空，填文档链接即可，保存后会自动解析并同步。阶段标识用于区分多张课表（如
+            winter_2027、autumn_2027），各阶段数据独立保存。
           </p>
           <div className="space-y-2">
             {configDraft.map((cfg, i) => (
