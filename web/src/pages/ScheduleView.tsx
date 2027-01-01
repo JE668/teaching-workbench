@@ -63,6 +63,112 @@ interface ScheduleGrid {
   managers?: ManagerLegend[];
   /** 原表独立的「小组课」子表（秋季/寒假各一张，可选）。 */
   groupClasses?: GroupClass[];
+  /** 常规课表（原表「周一~周日」固定模板列，如秋季表 P~V 列）；无模板列时为空。 */
+  weekly?: WeeklyGrid;
+}
+
+interface WeeklyGrid {
+  weekdays: string[];
+  teachers: GridTeacher[];
+  managers?: ManagerLegend[];
+}
+
+/** 固定时段：寒假/周末 6 段（所有课表统一按这 6 行展示）。 */
+const TIME_SLOTS = ['08:00-10:00', '10:00-12:00', '13:00-15:00', '15:00-17:00', '17:00-19:00', '19:30-21:30'];
+/** 固定时段：春秋季周中 6 段。 */
+const WEEKDAY_SLOTS = ['08:00-10:00', '10:05-12:05', '13:00-14:30', '15:30-17:00', '17:00-18:30', '18:30-20:30'];
+/** 把原表时段行映射到固定 6 段的下标（识别不到时按顺序对齐）。 */
+function slotRowIndex(time: string | undefined, weekendTime: string | undefined, slots: string[]): number {
+  const t = (time ?? '').trim();
+  const w = (weekendTime ?? '').trim();
+  if (w) {
+    const wi = slots.indexOf(w);
+    if (wi >= 0) return wi;
+  }
+  const i = slots.indexOf(t);
+  if (i >= 0) return i;
+  const wj = WEEKDAY_SLOTS.indexOf(w);
+  if (wj >= 0) return wj;
+  return -1;
+}
+
+/** 解析 M/D 日期（年份由调用方补齐）。 */
+function parseMonthDay(text: string): { month: number; day: number } | null {
+  const m = /^(\d{1,2})\/(\d{1,2})$/.exec(String(text || '').trim());
+  if (!m) return null;
+  return { month: Number(m[1]), day: Number(m[2]) };
+}
+
+/** 把 M/D 日期轴解析成完整日期（跨年时自动 +1 年）。 */
+function parseDateAxis(dates: string[]): Date[] {
+  const out: Date[] = [];
+  let year = new Date().getFullYear();
+  let last = -1;
+  for (const d of dates) {
+    const md = parseMonthDay(d);
+    if (!md) {
+      out.push(new Date(NaN));
+      continue;
+    }
+    const idx = md.month * 31 + md.day;
+    if (last >= 0 && idx < last - 31) year += 1;
+    last = idx;
+    out.push(new Date(year, md.month - 1, md.day));
+  }
+  return out;
+}
+
+/** 今天在日期轴中的下标；不在范围内时取最近的日期。 */
+function todayIndex(dates: string[]): number {
+  const axis = parseDateAxis(dates);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  let best = -1;
+  let bestDiff = Infinity;
+  axis.forEach((d, i) => {
+    if (Number.isNaN(d.getTime())) return;
+    const diff = Math.abs(d.getTime() - today);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = i;
+    }
+  });
+  return best;
+}
+
+function mondayOf(d: Date): Date {
+  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const wd = copy.getDay() === 0 ? 6 : copy.getDay() - 1;
+  copy.setDate(copy.getDate() - wd);
+  return copy;
+}
+
+/** 日期轴按自然周切分（周一~周日），返回本周的下标范围。 */
+function weekRanges(dates: string[]): Array<{ from: number; to: number }> {
+  const axis = parseDateAxis(dates);
+  const ranges: Array<{ from: number; to: number }> = [];
+  let start = -1;
+  let prevMonday = -1;
+  for (let i = 0; i < axis.length; i++) {
+    const d = axis[i];
+    if (Number.isNaN(d.getTime())) continue;
+    const mon = mondayOf(d).getTime();
+    if (mon !== prevMonday) {
+      if (start >= 0) ranges.push({ from: start, to: i - 1 });
+      start = i;
+      prevMonday = mon;
+    }
+  }
+  if (start >= 0) ranges.push({ from: start, to: axis.length - 1 });
+  return ranges;
+}
+
+/** 日期所在周的下标（0 起），找不到时返回 -1。 */
+function weekIndexFor(dates: string[], dateIndex: number): number {
+  if (dateIndex < 0) return -1;
+  const ranges = weekRanges(dates);
+  const hit = ranges.findIndex((r) => dateIndex >= r.from && dateIndex <= r.to);
+  return hit;
 }
 
 interface GroupClass {
@@ -110,6 +216,7 @@ export default function ScheduleView() {
   const [error, setError] = useState<string | null>(null);
   const [group, setGroup] = useState<string>('');
   const [teacher, setTeacher] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'weekly' | 'dates'>('dates');
   const [search, setSearch] = useState<string>('');
   const [docUrl, setDocUrl] = useState<string>('');
   const [syncing, setSyncing] = useState(false);
@@ -340,21 +447,52 @@ export default function ScheduleView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, isAdmin]);
 
+  // 春秋季表有常规课表模板列（周一~周日）；寒假表没有模板列，只有日期轴
+  const hasWeekly = !!grid?.weekly;
+  const effectiveMode: 'weekly' | 'dates' = hasWeekly && viewMode === 'weekly' ? 'weekly' : 'dates';
+  const sourceTeachers = useMemo(() => {
+    if (!grid) return [];
+    if (effectiveMode === 'weekly') return grid.weekly?.teachers ?? [];
+    return grid.teachers;
+  }, [effectiveMode, grid]);
+
   const groups = useMemo(() => {
-    const fromGrid = grid ? grid.teachers.map((t) => t.group || t.subject) : [];
+    const fromGrid = sourceTeachers.map((t) => t.group || t.subject);
     return Array.from(new Set(fromGrid.filter(Boolean))).sort();
-  }, [grid]);
+  }, [sourceTeachers]);
+  // 老师下拉随科组联动：只列出所选科组下的老师
   const teachers = useMemo(() => {
+    if (sourceTeachers.length > 0) {
+      return Array.from(
+        new Set(sourceTeachers.filter((t) => !group || (t.group || t.subject) === group).map((t) => t.teacher)),
+      ).sort();
+    }
     if (grid && grid.teachers.length > 0) {
       return Array.from(new Set(grid.teachers.map((t) => t.teacher))).sort();
     }
     return Array.from(new Set(rows.map((r) => r.teacher))).sort();
-  }, [rows, grid]);
+  }, [rows, grid, sourceTeachers, group]);
+
+  // 科组/老师互相同步：切换科组时若当前老师不在该科组，自动清空老师
+  const changeGroup = (value: string) => {
+    setGroup(value);
+    if (teacher && value) {
+      const hit = sourceTeachers.find((t) => t.teacher === teacher && (t.group || t.subject) === value);
+      if (!hit) setTeacher('');
+    }
+  };
+  // 选择老师时自动切到其所属科组，保证两个下拉一致
+  const changeTeacher = (value: string) => {
+    setTeacher(value);
+    if (!value) return;
+    const hit = sourceTeachers.find((t) => t.teacher === value);
+    if (hit) setGroup(hit.group || hit.subject);
+  };
 
   const filteredGridTeachers = useMemo(() => {
     if (!grid) return [];
     const q = search.trim().toLowerCase();
-    return grid.teachers.filter((t) => {
+    return sourceTeachers.filter((t) => {
       if (group && (t.group || t.subject) !== group) return false;
       if (teacher && t.teacher !== teacher) return false;
       if (q) {
@@ -365,7 +503,7 @@ export default function ScheduleView() {
       }
       return true;
     });
-  }, [grid, group, teacher, search]);
+  }, [grid, sourceTeachers, group, teacher, search]);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -504,9 +642,29 @@ export default function ScheduleView() {
                 className="w-56 rounded-lg border border-slate-300 py-1.5 pl-8 pr-2 text-xs dark:border-slate-600 dark:bg-slate-900"
               />
             </div>
+            {hasWeekly && (
+              <div className="flex overflow-hidden rounded-lg border border-slate-200 text-xs dark:border-slate-700">
+                {(['weekly', 'dates'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={effectiveMode === m}
+                    onClick={() => setViewMode(m)}
+                    className={
+                      'px-3 py-1.5 ' +
+                      (effectiveMode === m
+                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                        : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800')
+                    }
+                  >
+                    {m === 'weekly' ? '常规课表' : '每周课表'}
+                  </button>
+                ))}
+              </div>
+            )}
             <select
               value={group}
-              onChange={(e) => setGroup(e.target.value)}
+              onChange={(e) => changeGroup(e.target.value)}
               className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-slate-900"
             >
               <option value="">全部科组</option>
@@ -518,7 +676,7 @@ export default function ScheduleView() {
             </select>
             <select
               value={teacher}
-              onChange={(e) => setTeacher(e.target.value)}
+              onChange={(e) => changeTeacher(e.target.value)}
               className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-slate-900"
             >
               <option value="">全部老师</option>
@@ -557,9 +715,11 @@ export default function ScheduleView() {
               {filteredGridTeachers.length === 0 ? (
                 <div className="py-12 text-center text-sm text-slate-500">没有匹配的老师</div>
               ) : (
-                filteredGridTeachers.map((t) => <GridTeacherCard key={t.teacher} teacher={t} grid={grid} />)
+                filteredGridTeachers.map((t) => (
+                  <GridTeacherCard key={t.teacher} teacher={t} grid={grid} mode={effectiveMode} />
+                ))
               )}
-              {grid.groupClasses && grid.groupClasses.length > 0 && (
+              {effectiveMode === 'dates' && grid.groupClasses && grid.groupClasses.length > 0 && (
                 <GroupClassSection groupClasses={grid.groupClasses} search={search} group={group} teacher={teacher} />
               )}
             </div>
@@ -812,31 +972,46 @@ function shownDatesForExport(_grid: ScheduleGrid, slot: GridSlot, _teacher: Grid
 }
 
 /** 单个老师块：左侧在读学生名单 + 右侧 时段 × 日期 二维课表。 */
-function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: ScheduleGrid }) {
+function GridTeacherCard({
+  teacher,
+  grid,
+  mode = 'dates',
+}: {
+  teacher: GridTeacher;
+  grid: ScheduleGrid;
+  mode?: 'weekly' | 'dates';
+}) {
   const { dates, weekdays, stageLabels } = grid;
+  const weeklyMode = mode === 'weekly' && !!grid.weekly;
   const [focusDate, setFocusDate] = useState<string>('');
   const focusIndex = focusDate ? dates.indexOf(focusDate) : -1;
   const totalDays = dates.length;
-  // 日期轴按阶段/周分页（秋季表 154 天 / 22 段），避免一次铺开 150+ 列
-  const stageRanges = useMemo(() => {
-    const ranges: Array<{ label: string; from: number; to: number }> = [];
-    for (let i = 0; i < totalDays; i++) {
-      const label = (stageLabels?.[i] ?? '').trim() || '全部';
-      const last = ranges[ranges.length - 1];
-      if (last && last.label === label) last.to = i;
-      else ranges.push({ label, from: i, to: i });
-    }
-    return ranges.length > 0 ? ranges : [{ label: '全部', from: 0, to: Math.max(0, totalDays - 1) }];
-  }, [stageLabels, totalDays]);
-  const [page, setPage] = useState<number>(0);
-  const safePage = Math.min(Math.max(page, 0), Math.max(0, stageRanges.length - 1));
-  const currentRange = focusIndex >= 0 ? null : stageRanges[safePage];
+  // 日期轴按自然周分页（默认停在本周），可切到任意一周或聚焦某一天
+  const weeks = useMemo(() => weekRanges(dates), [dates]);
+  const [page, setPage] = useState<number>(() => {
+    const idx = todayIndex(dates);
+    const w = weekIndexFor(dates, idx);
+    return w >= 0 ? w : 0;
+  });
+  const safePage = Math.min(Math.max(page, 0), Math.max(0, weeks.length - 1));
+  const currentRange = focusIndex >= 0 ? null : weeks[safePage];
   const shownIdx = useMemo(() => {
+    if (weeklyMode) return grid.weekly?.weekdays.map((_, i) => i) ?? [];
     if (focusIndex >= 0) return [focusIndex];
     if (!currentRange) return dates.map((_, i) => i);
     return dates.map((_, i) => i).slice(currentRange.from, currentRange.to + 1);
-  }, [currentRange, dates, focusIndex]);
+  }, [currentRange, dates, focusIndex, grid.weekly, weeklyMode]);
   const pageTotal = totalDays;
+  // 固定 6 个时段行：统一用 TIME_SLOTS 展示（周中时间作为副标签）
+  const slotRows = useMemo(
+    () =>
+      TIME_SLOTS.map((time, i) => {
+        const hit = teacher.slots.find((s) => slotRowIndex(s.time, s.weekendTime, TIME_SLOTS) === i);
+        const weekday = hit && hit.time && hit.time !== time ? hit.time : undefined;
+        return { label: time, sub: weekday ? '周中 ' + weekday : undefined, slot: hit ?? null };
+      }),
+    [teacher.slots],
+  );
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/70 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
@@ -847,23 +1022,25 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
         <span className="inline-flex items-center gap-1 text-xs text-slate-500">
           <Users className="h-3.5 w-3.5" /> {teacher.students.length} 名学生 · {teacher.sessions} 次课
         </span>
-        <div className="ml-auto flex items-center gap-1 text-xs">
-          <span className="text-slate-400">聚焦日期</span>
-          <select
-            value={focusDate}
-            onChange={(e) => setFocusDate(e.target.value)}
-            className="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900"
-          >
-            <option value="">全部 {pageTotal} 天</option>
-            {dates.map((d, i) => (
-              <option key={d} value={d}>
-                {d} {weekdays[i] ?? ''}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!weeklyMode && (
+          <div className="ml-auto flex items-center gap-1 text-xs">
+            <span className="text-slate-400">聚焦日期</span>
+            <select
+              value={focusDate}
+              onChange={(e) => setFocusDate(e.target.value)}
+              className="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-900"
+            >
+              <option value="">全部 {pageTotal} 天</option>
+              {dates.map((d, i) => (
+                <option key={d} value={d}>
+                  {d} {weekdays[i] ?? ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
-      {stageRanges.length > 1 && (
+      {!weeklyMode && weeks.length > 1 && (
         <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50/40 px-4 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/30">
           <button
             type="button"
@@ -871,18 +1048,30 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
             disabled={safePage <= 0}
             className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300"
           >
-            上一段
+            上一周
           </button>
           <span className="text-slate-600 dark:text-slate-300">
-            {stageRanges[safePage]?.label}（{safePage + 1}/{stageRanges.length} 段）
+            {(stageLabels?.[weeks[safePage]?.from ?? 0] ?? '').trim() || '第 ' + (safePage + 1) + ' 周'}
+            {' · '}
+            {dates[weeks[safePage]?.from ?? 0] ?? ''} ~ {dates[weeks[safePage]?.to ?? 0] ?? ''}
+            {'（' + (safePage + 1) + '/' + weeks.length + '）'}
           </span>
           <button
             type="button"
-            onClick={() => setPage(Math.min(stageRanges.length - 1, safePage + 1))}
-            disabled={safePage >= stageRanges.length - 1}
+            onClick={() => setPage(Math.min(weeks.length - 1, safePage + 1))}
+            disabled={safePage >= weeks.length - 1}
             className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300"
           >
-            下一段
+            下一周
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setPage(weekIndexFor(dates, todayIndex(dates)) >= 0 ? weekIndexFor(dates, todayIndex(dates)) : 0)
+            }
+            className="rounded-md border border-slate-200 px-2 py-1 text-slate-600 dark:border-slate-600 dark:text-slate-300"
+          >
+            回到本周
           </button>
           <span className="ml-auto text-slate-400">
             共 {pageTotal} 天 · {dates[0] ?? ''} ~ {dates[totalDays - 1] ?? ''}
@@ -937,7 +1126,7 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
             </ul>
           </aside>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 max-w-full overflow-x-auto">
           <table
             className="table-fixed border-collapse text-xs"
             style={{ width: 88 + shownIdx.length * 64 }}
@@ -959,23 +1148,28 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                     key={i}
                     className="border border-slate-200 px-1 py-1.5 text-center font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
                   >
-                    <div>{dates[i]}</div>
-                    <div className="text-[10px] text-slate-400">{weekdays[i] ?? ''}</div>
+                    {weeklyMode ? (
+                      <div>{grid.weekly?.weekdays[i] ?? ''}</div>
+                    ) : (
+                      <>
+                        <div>{dates[i]}</div>
+                        <div className="text-[10px] text-slate-400">{weekdays[i] ?? ''}</div>
+                      </>
+                    )}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {teacher.slots.map((slot) => (
-                <tr key={slot.time}>
+              {slotRows.map((row) => (
+                <tr key={row.label}>
                   <th className="sticky left-0 z-10 h-11 w-[88px] border border-slate-200 bg-white/95 px-1.5 py-1 text-left align-middle font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
-                    <div className="truncate">{slot.time}</div>
-                    {slot.weekendTime && (
-                      <div className="truncate text-[10px] font-normal text-slate-400">周末 {slot.weekendTime}</div>
-                    )}
+                    <div className="truncate">{row.label}</div>
+                    {row.sub && <div className="truncate text-[10px] font-normal text-slate-400">周末 {row.sub}</div>}
                   </th>
                   {shownIdx.map((i) => {
-                    const cell = slot.cells[i] ?? '';
+                    const slot = row.slot;
+                    const cell = slot ? (slot.cells[i] ?? '') : '';
                     const isGroupCell = isGroupClassName(cell);
                     return (
                       <td
@@ -983,21 +1177,21 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                         title={
                           cell
                             ? cell +
-                              managerOfColor(slot.cellColors?.[i], grid) +
-                              (slot.courseType ? ' · ' + slot.courseType : '')
-                            : slot.courseType || undefined
+                              managerOfColor(slot?.cellColors?.[i], grid) +
+                              (slot?.courseType ? ' · ' + slot.courseType : '')
+                            : slot?.courseType || undefined
                         }
                         className={
                           'h-11 w-[64px] max-w-[64px] overflow-hidden border border-slate-200 px-1 py-0.5 text-center align-middle text-[11px] leading-tight dark:border-slate-700 ' +
                           (isGroupCell
                             ? 'bg-violet-50 font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-200'
                             : cell
-                              ? slot.cellColors?.[i]
+                              ? slot?.cellColors?.[i]
                                 ? 'font-medium text-slate-800'
                                 : 'bg-brand-50/70 font-medium text-brand-700 dark:bg-brand-900/20 dark:text-brand-200'
                               : 'text-slate-300 dark:text-slate-600')
                         }
-                        style={cell && slot.cellColors?.[i] ? { backgroundColor: slot.cellColors[i] } : undefined}
+                        style={cell && slot?.cellColors?.[i] ? { backgroundColor: slot.cellColors[i] } : undefined}
                       >
                         <span className="block truncate">{cell || '·'}</span>
                       </td>

@@ -656,6 +656,71 @@ describe('课表改进（m09039）', () => {
   });
 });
 
+describe('常规课表（周一~周日模板列）', () => {
+  /** 秋季版式 + 周一到周日模板列（col15..21）。 */
+  function makeWeeklyGrid(): string[][] {
+    const grid: string[][] = [];
+    const put = (r: number, c: number, v: string): void => {
+      if (!grid[r]) grid[r] = [];
+      grid[r][c] = v;
+    };
+    put(2, 25, '第一周');
+    put(3, 11, '老师');
+    put(3, 12, '可教科目');
+    put(3, 13, '周中时间');
+    put(3, 14, '周末时间');
+    ['周一', '周二', '周三', '周四', '周五', '周六', '周日'].forEach((d, i) => put(3, 15 + i, d));
+    put(3, 25, '周一');
+    put(3, 26, '周二');
+    put(3, 27, '周三');
+    put(4, 25, '8/31');
+    put(4, 26, '9/1');
+    put(4, 27, '9/2');
+    put(5, 11, '数学\n罗老师');
+    put(5, 12, '高三数学');
+    put(5, 13, '08:00-10:00');
+    put(5, 14, '08:00-10:00');
+    put(5, 20, '冯悦');
+    put(5, 21, '李鹏');
+    put(5, 25, '冯悦');
+    put(5, 26, '李鹏');
+    put(6, 11, '数学\n罗老师');
+    put(6, 13, '10:05-12:05');
+    put(6, 14, '10:00-12:00');
+    put(6, 20, '陈二');
+    put(6, 25, '陈二');
+    return grid;
+  }
+
+  test('识别出模板列 weekdayCols，并解析 weekly 网格（周日/周六有课）', () => {
+    const grid = makeWeeklyGrid();
+    const layout = detectScheduleLayout(grid);
+    assert.ok(layout);
+    assert.deepEqual(layout.weekdayCols, [15, 16, 17, 18, 19, 20, 21]);
+    const g = parseWinterScheduleGrid(grid);
+    assert.ok(g.weekly);
+    assert.deepEqual(g.weekly.weekdays, ['周一', '周二', '周三', '周四', '周五', '周六', '周日']);
+    assert.equal(g.weekly.teachers.length, 1);
+    const t = g.weekly.teachers[0];
+    assert.equal(t.teacher, '罗老师');
+    assert.equal(t.group, '数学');
+    assert.equal(t.slots.length, 2);
+    assert.equal(t.slots[0].time, '08:00-10:00');
+    assert.equal(t.slots[0].cells[5], '冯悦');
+    assert.equal(t.slots[0].cells[6], '李鹏');
+    assert.equal(t.slots[1].cells[5], '陈二');
+    assert.equal(t.sessions, 3);
+    // 日期轴（每周课表）仍然可用
+    assert.deepEqual(g.dates, ['8/31', '9/1', '9/2']);
+    assert.equal(g.teachers[0].sessions, 3);
+  });
+
+  test('无模板列（寒假版式）时 weekly 为空', () => {
+    const g = parseWinterScheduleGrid(makeScheduleGrid());
+    assert.equal(g.weekly, undefined);
+  });
+});
+
 describe('小组课子表（parseGroupClassGrid）', () => {
   test('按年级分段解析班型/老师/时间/课室/学生', () => {
     const grid: string[][] = [];

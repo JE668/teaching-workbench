@@ -153,6 +153,15 @@ export interface WinterScheduleGrid {
   managers: WinterManagerLegend[];
   /** 原表独立的「小组课」子表（秋季/寒假各一张，可选）。 */
   groupClasses?: WinterGroupClass[];
+  /** 常规课表（原表「周一~周日」固定模板列，如秋季表 P~V 列）；无模板列时为空。 */
+  weekly?: WinterWeeklyGrid;
+}
+
+/** 常规课表：周一~周日 7 列 × 时段行，按老师组织。 */
+export interface WinterWeeklyGrid {
+  weekdays: string[];
+  teachers: WinterGridTeacher[];
+  managers: WinterManagerLegend[];
 }
 
 /** 原表「小组课」子表的一行：一个班型（如 1-数学-提高）+ 老师 + 时间 + 学生名单。 */
@@ -521,6 +530,10 @@ export interface ScheduleLayout {
   startRow: number;
   /** 左侧学生名单列（姓名列；年级列 = 姓名列 + 1）。 */
   rosterCols: number[];
+  /** 表头行（含 老师/时间 列）。 */
+  headerRow: number;
+  /** 常规课表模板列（原表「周一~周日」固定列，不在日期轴内；秋季表 P~V 列）。 */
+  weekdayCols: number[];
 }
 
 /** 从原表网格识别课表版式；识别不出日期表头时返回 null。 */
@@ -577,6 +590,13 @@ export function detectScheduleLayout(grid: string[][]): ScheduleLayout | null {
   if (rosterCols.length === 0) {
     for (let c = 0; c + 1 < teacherCol; c += 2) rosterCols.push(c);
   }
+  // 常规课表模板列：表头行里的「周一~周日」且不属于日期轴（秋季表 P~V 列）
+  const weekdayCols: number[] = [];
+  const headerCells = grid[headerRow] || [];
+  for (let c = 0; c < headerCells.length; c++) {
+    const v = norm(headerCells[c]).replace(/\s+/g, '');
+    if (/^周[一二三四五六日天]$/.test(v) && !dateCols.includes(c)) weekdayCols.push(c);
+  }
   return {
     dateRow,
     dateCols,
@@ -587,6 +607,8 @@ export function detectScheduleLayout(grid: string[][]): ScheduleLayout | null {
     timeCols,
     startRow: Math.max(dateRow, headerRow) + 1,
     rosterCols,
+    headerRow,
+    weekdayCols,
   };
 }
 
@@ -627,6 +649,7 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
     return { dates: [], weekdays: [], holidays: [], stages: [], teachers: [], managers: extras.managers ?? [] };
   }
   const { dateCols, dateRow, teacherCol, subjectCol, timeCols, weekdayRow, stageRow, startRow, rosterCols } = layout;
+  const { weekdayCols, headerRow } = layout;
   const dates: string[] = [];
   const headerCells = grid[dateRow] || [];
   for (const c of dateCols) dates.push(String(headerCells[c] || '').trim());
@@ -672,9 +695,69 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
   }
 
   const teachers: WinterGridTeacher[] = [];
+  const weeklyTeachers: WinterGridTeacher[] = [];
   const managerColor = new Map<string, string>();
   for (const m of extras.managers ?? []) managerColor.set(m.manager, m.css);
   const details = extras.details ?? new Map<string, WinterDetailStudent>();
+  // 取一组列在某一行的格子文本与学管颜色
+  const buildCells = (row: string[], r: number, cols: number[]): { cells: string[]; cellColors: string[] } => {
+    const cells: string[] = [];
+    const cellColors: string[] = [];
+    for (const c of cols) {
+      const text = String(row[c] || '')
+        .replace(/\n/g, ' ')
+        .trim();
+      cells.push(text);
+      let color = '';
+      if (text) {
+        for (const name of splitCellStudents(text)) {
+          const mgr = details.get(name)?.manager;
+          const css = mgr ? managerColor.get(mgr) : '';
+          if (css) {
+            color = css;
+            break;
+          }
+        }
+        if (!color) color = extras.colors?.[r]?.[c] || '';
+      }
+      cellColors.push(color);
+    }
+    return { cells, cellColors };
+  };
+  // 汇总一批格子里的学生（去重、累计排课次数），返回有课格子数
+  const accumulate = (
+    cells: string[],
+    map: Map<string, WinterGridStudent>,
+    lookup: (name: string) => { school?: string; grade: string; gradeRaw?: string },
+  ): number => {
+    let count = 0;
+    for (const text of cells) {
+      if (!text) continue;
+      count += 1;
+      for (const name of splitCellStudents(text)) {
+        if (!name) continue;
+        if (!map.has(name)) {
+          if (isNonStudentCell(name)) continue;
+          const g = lookup(name);
+          const detail = details.get(name);
+          const manager = detail?.manager || '';
+          map.set(name, {
+            name,
+            isGroup: isGroupClassName(name) || undefined,
+            school: g.school || detail?.school || undefined,
+            grade: g.grade || detail?.grade || '',
+            gradeRaw: g.gradeRaw,
+            manager: manager || undefined,
+            managerColor: manager ? managerColor.get(manager) : undefined,
+            sessions: 0,
+          });
+        }
+        const st = map.get(name);
+        if (st) st.sessions = (st.sessions ?? 0) + 1;
+      }
+    }
+    return count;
+  };
   // 全局 学生名 → 学校简称/年级 映射（来自所有老师块左侧名单，用于补全右侧格子里的学生）
   const globalGrade = new Map<string, { school: string; grade: string; gradeRaw: string }>();
   for (const entry of byTeacher.values()) {
@@ -724,7 +807,12 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
     }
     // 右侧有课格子汇总：姓名去重（按出现顺序）
     const studentMap = new Map<string, WinterGridStudent>();
+    const weeklyStudentMap = new Map<string, WinterGridStudent>();
     let sessions = 0;
+    let weeklySessions = 0;
+    const weeklySlots: WinterGridSlot[] = [];
+    const lookup = (name: string): { school?: string; grade: string; gradeRaw?: string } =>
+      localGrade.get(name) ?? globalGrade.get(name) ?? { school: '', grade: '', gradeRaw: '' };
     for (const r of entry.rows) {
       const row = grid[r] || [];
       const rawTimes = timeCols.map((c) => normalizeTeacherName(String(row[c] || '')));
@@ -734,67 +822,62 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
         .replace(/\n/g, ' ')
         .trim();
       if (!TIME_SLOT_RE.test(time)) continue;
-      const cells: string[] = [];
-      const cellColors: string[] = [];
-      for (const c of dateCols) {
-        const text = String(row[c] || '')
-          .replace(/\n/g, ' ')
-          .trim();
-        cells.push(text);
-        let color = '';
-        if (text) {
-          for (const name of splitCellStudents(text)) {
-            const mgr = details.get(name)?.manager;
-            const css = mgr ? managerColor.get(mgr) : '';
-            if (css) {
-              color = css;
-              break;
-            }
-          }
-          if (!color) color = extras.colors?.[r]?.[c] || '';
-        }
-        cellColors.push(color);
-        if (!text) continue;
-        sessions += 1;
-        for (const name of splitCellStudents(text)) {
-          if (!name || studentMap.has(name)) continue;
-          if (isNonStudentCell(name)) continue;
-          const info = localGrade.get(name) ?? globalGrade.get(name);
-          const detail = details.get(name);
-          const manager = detail?.manager || '';
-          studentMap.set(name, {
-            name,
-            isGroup: isGroupClassName(name) || undefined,
-            school: info?.school || detail?.school || undefined,
-            grade: info?.grade || detail?.grade || '',
-            gradeRaw: info?.gradeRaw,
-            manager: manager || undefined,
-            managerColor: manager ? managerColor.get(manager) : undefined,
-            sessions: 0,
-          });
-        }
-        // 每个出现的学生计数 +1（排课次数）
-        for (const name of splitCellStudents(text)) {
-          const st = studentMap.get(name);
-          if (st) st.sessions = (st.sessions ?? 0) + 1;
-        }
-      }
+      const { cells, cellColors } = buildCells(row, r, dateCols);
+      sessions += accumulate(cells, studentMap, lookup);
       slots.push({ time, weekendTime: otherTimes[0] || undefined, courseType, cells, cellColors });
+      if (weekdayCols.length > 0) {
+        const w = buildCells(row, r, weekdayCols);
+        weeklySessions += accumulate(w.cells, weeklyStudentMap, lookup);
+        weeklySlots.push({
+          time,
+          weekendTime: otherTimes[0] || undefined,
+          courseType,
+          cells: w.cells,
+          cellColors: w.cellColors,
+        });
+      }
     }
     if (slots.length === 0) continue;
+    const teacherName = split.name || entry.teacher;
     teachers.push({
-      teacher: split.name || entry.teacher,
+      teacher: teacherName,
       group,
       subject,
       slots,
       students: [...studentMap.values()],
       sessions,
     });
+    if (weekdayCols.length > 0 && weeklySlots.length > 0) {
+      weeklyTeachers.push({
+        teacher: teacherName,
+        group,
+        subject,
+        slots: weeklySlots,
+        students: [...weeklyStudentMap.values()],
+        sessions: weeklySessions,
+      });
+    }
   }
   teachers.sort(
     (a, b) => (a.group || '').localeCompare(b.group || '', 'zh') || a.teacher.localeCompare(b.teacher, 'zh'),
   );
-  return { dates, weekdays, holidays, stages, stageLabels, teachers, managers: extras.managers ?? [] };
+  weeklyTeachers.sort(
+    (a, b) => (a.group || '').localeCompare(b.group || '', 'zh') || a.teacher.localeCompare(b.teacher, 'zh'),
+  );
+  const weeklyWeekdays = weekdayCols.map((c) => normalizeTeacherName(String((grid[headerRow] || [])[c] || '')));
+  return {
+    dates,
+    weekdays,
+    holidays,
+    stages,
+    stageLabels,
+    teachers,
+    managers: extras.managers ?? [],
+    weekly:
+      weekdayCols.length > 0
+        ? { weekdays: weeklyWeekdays, teachers: weeklyTeachers, managers: extras.managers ?? [] }
+        : undefined,
+  };
 }
 
 /**
