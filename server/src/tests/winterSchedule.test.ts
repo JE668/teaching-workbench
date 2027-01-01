@@ -12,11 +12,15 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   explainKdocsCliFailure,
+  parseDetailStudents,
+  parseManagerLegend,
   parseWinterScheduleGrid,
   parseWinterSchedule,
   redactWinterConfigs,
   resolveKdocsCli,
+  toCssColor,
 } from '../renewal/winterSchedule.js';
+import type { RangeCell } from '../renewal/winterSchedule.js';
 
 /** 构造行：空 grid，指定 (row, col) 赋值。 */
 function makeGrid(rows: Record<string, string>): string[][] {
@@ -233,6 +237,76 @@ describe('parseWinterScheduleGrid', () => {
     const g = parseWinterScheduleGrid(makeGrid({ '6:10': '数学 罗老师' }));
     assert.equal(g.teachers.length, 0);
     assert.deepEqual(g.dates, []);
+  });
+
+  test('按学生明细的学管给有课格子着色，并按图例给出色值', () => {
+    const grid = makeScheduleGrid();
+    grid[6][13] = '学生甲';
+    const managers = [
+      { manager: '王老师', color: '#FF00B0F0', css: '#00B0F0' },
+      { manager: '李老师', color: '#FFFFBAF2', css: '#FFBAF2' },
+    ];
+    const details = new Map([
+      ['学生甲', { name: '学生甲', manager: '王老师', grade: '高三', school: '一中' }],
+      ['学生乙', { name: '学生乙', manager: '李老师', grade: '高二', school: '二中' }],
+    ]);
+    const g = parseWinterScheduleGrid(grid, { managers, details });
+    const math = g.teachers.find((t) => t.teacher.includes('罗老师'));
+    assert.ok(math);
+    assert.equal(g.managers.length, 2);
+    const studentA = math.students.find((s) => s.name === '学生甲');
+    assert.ok(studentA);
+    assert.equal(studentA.manager, '王老师');
+    assert.equal(studentA.managerColor, '#00B0F0');
+    assert.equal(math.slots[0].cellColors?.[0], '#00B0F0');
+    // 无学管信息的学生不强行着色
+    assert.equal(math.slots[0].cellColors?.[1], '');
+  });
+});
+
+describe('parseManagerLegend', () => {
+  test('从表头学管色块提取图例并过滤表头词', () => {
+    const cells: RangeCell[] = [
+      { rowFrom: 2, rowTo: 2, colFrom: 1, colTo: 1, cellText: '王老师', cell_background_color: '#FF00FFA6' },
+      { rowFrom: 2, rowTo: 2, colFrom: 2, colTo: 2, cellText: '李老师', cell_background_color: '#FFFFFF00' },
+      { rowFrom: 2, rowTo: 2, colFrom: 0, colTo: 0, cellText: '学管', cell_background_color: '#FF000000' },
+      { rowFrom: 2, rowTo: 2, colFrom: 3, colTo: 3, cellText: '白底老师', cell_background_color: '#FFFFFFFF' },
+    ];
+    const legend = parseManagerLegend(cells);
+    assert.deepEqual(
+      legend.map((m) => ({ manager: m.manager, css: m.css })),
+      [
+        { manager: '王老师', css: '#00FFA6' },
+        { manager: '李老师', css: '#FFFF00' },
+      ],
+    );
+    assert.equal(toCssColor('#FFFFFFFF'), '');
+  });
+});
+
+describe('parseDetailStudents', () => {
+  test('解析两段明细并拆开一对二学生，过滤占位文本', () => {
+    const cells: RangeCell[] = [
+      { rowFrom: 1, rowTo: 1, colFrom: 7, colTo: 7, cellText: '王老师' },
+      { rowFrom: 1, rowTo: 1, colFrom: 9, colTo: 9, cellText: '一对二 甲+乙' },
+      { rowFrom: 1, rowTo: 1, colFrom: 11, colTo: 11, cellText: '高二' },
+      { rowFrom: 1, rowTo: 1, colFrom: 12, colTo: 12, cellText: '一中' },
+      { rowFrom: 2, rowTo: 2, colFrom: 9, colTo: 9, cellText: '1-基础' },
+      { rowFrom: 2, rowTo: 2, colFrom: 11, colTo: 11, cellText: '高一' },
+      { rowFrom: 3, rowTo: 3, colFrom: 42, colTo: 42, cellText: '李老师' },
+      { rowFrom: 3, rowTo: 3, colFrom: 46, colTo: 46, cellText: '丙' },
+      { rowFrom: 3, rowTo: 3, colFrom: 47, colTo: 47, cellText: '初一' },
+      { rowFrom: 3, rowTo: 3, colFrom: 35, colTo: 35, cellText: '三鑫' },
+    ];
+    const list = parseDetailStudents(cells);
+    const byName = new Map(list.map((s) => [s.name, s]));
+    assert.equal(byName.get('甲')?.manager, '王老师');
+    assert.equal(byName.get('甲')?.school, '一中');
+    assert.equal(byName.get('乙')?.grade, '高二');
+    assert.equal(byName.get('丙')?.manager, '李老师');
+    assert.equal(byName.get('丙')?.school, '三鑫');
+    assert.ok(!byName.has('1-基础'));
+    assert.ok(!byName.has('学生'));
   });
 });
 

@@ -23,12 +23,20 @@ interface GridSlot {
   time: string;
   courseType: string;
   cells: string[];
+  cellColors?: string[];
 }
 interface GridStudent {
   name: string;
   school?: string;
   grade: string;
   gradeRaw?: string;
+  manager?: string;
+  managerColor?: string;
+}
+interface ManagerLegend {
+  manager: string;
+  color: string;
+  css: string;
 }
 interface GridTeacher {
   teacher: string;
@@ -43,6 +51,7 @@ interface ScheduleGrid {
   holidays: string[];
   stages: string[];
   teachers: GridTeacher[];
+  managers?: ManagerLegend[];
 }
 interface ScheduleResponse {
   rows: ScheduleRow[];
@@ -368,6 +377,20 @@ export default function ScheduleView() {
                 ? '共 ' + grid.teachers.length + ' 位老师 · ' + grid.dates.length + ' 天'
                 : '共 ' + filtered.length + ' 条'}
             </span>
+            {grid && (grid.managers?.length ?? 0) > 0 && (
+              <span className="ml-auto flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-slate-400">学管配色</span>
+                {(grid.managers ?? []).map((m) => (
+                  <span
+                    key={m.manager}
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white/70 px-1.5 py-0.5 dark:border-slate-700 dark:bg-slate-800/60"
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: m.css }} aria-hidden />
+                    {m.manager}
+                  </span>
+                ))}
+              </span>
+            )}
           </div>
           {loading ? (
             <div className="py-16 text-center text-sm text-slate-500">加载中…</div>
@@ -508,6 +531,12 @@ export default function ScheduleView() {
   );
 }
 
+function managerOfColor(color: string | undefined, grid: ScheduleGrid): string {
+  if (!color) return '';
+  const hit = (grid.managers ?? []).find((m) => m.css.toLowerCase() === color.toLowerCase());
+  return hit ? ' · 学管：' + hit.manager : '';
+}
+
 /** 单个老师块：左侧在读学生名单 + 右侧 时段 × 日期 二维课表。 */
 function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: ScheduleGrid }) {
   const { dates, weekdays } = grid;
@@ -549,13 +578,25 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
               {teacher.students.map((s) => (
                 <li
                   key={s.name}
-                  className="flex items-baseline justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-xs dark:bg-slate-800/60"
+                  className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-xs dark:bg-slate-800/60"
                 >
-                  <span className="font-medium text-slate-700 dark:text-slate-200">{s.name}</span>
+                  {s.managerColor && (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: s.managerColor }}
+                      aria-hidden
+                    />
+                  )}
+                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">{s.name}</span>
                   <span className="flex shrink-0 items-baseline gap-1 text-[10px] text-slate-400">
                     {s.school && <span className="font-medium text-slate-500 dark:text-slate-300">{s.school}</span>}
                     {s.grade && <span>{s.grade}</span>}
                   </span>
+                  {s.manager && (
+                    <span className="ml-auto shrink-0 rounded bg-slate-200/70 px-1 text-[10px] text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                      {s.manager}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -591,13 +632,16 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                     return (
                       <td
                         key={i}
-                        title={cell || undefined}
+                        title={cell ? cell + managerOfColor(slot.cellColors?.[i], grid) : undefined}
                         className={
                           'border border-slate-200 px-1 py-1 text-center align-top dark:border-slate-700 ' +
                           (cell
-                            ? 'bg-brand-50/70 font-medium text-brand-700 dark:bg-brand-900/20 dark:text-brand-200'
+                            ? slot.cellColors?.[i]
+                              ? 'font-medium text-slate-800'
+                              : 'bg-brand-50/70 font-medium text-brand-700 dark:bg-brand-900/20 dark:text-brand-200'
                             : 'text-slate-300 dark:text-slate-600')
                         }
+                        style={cell && slot.cellColors?.[i] ? { backgroundColor: slot.cellColors[i] } : undefined}
                       >
                         {cell || '·'}
                       </td>

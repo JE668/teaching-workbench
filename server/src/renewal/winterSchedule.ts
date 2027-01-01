@@ -53,6 +53,8 @@ export interface WinterGridSlot {
   courseType: string;
   /** 与 dates 等长：每列的学生（空字符串 = 无课；多人用 、 连接）。 */
   cells: string[];
+  /** 与 cells 等长：每个格子的学管着色（#RRGGBB，无课/无学管为空串）。 */
+  cellColors?: string[];
 }
 
 export interface WinterGridStudent {
@@ -63,6 +65,27 @@ export interface WinterGridStudent {
   grade: string;
   /** 原始年级文本（如 迪茵高三 6）。 */
   gradeRaw?: string;
+  /** 学管师（来自学生明细表），无则空。 */
+  manager?: string;
+  /** 学管着色（#RRGGBB），无则空。 */
+  managerColor?: string;
+}
+
+/** 原表「学管」色块：学管名 → 颜色（来自课表 row2/row3 学管图例）。 */
+export interface WinterManagerLegend {
+  manager: string;
+  /** 原始 ARGB（#AARRGGBB），保留原表值。 */
+  color: string;
+  /** CSS 可用的 #RRGGBB（去掉 alpha）。 */
+  css: string;
+}
+
+/** 学生明细表里的一行（学管师 / 学生 / 年级 / 在读学校）。 */
+export interface WinterDetailStudent {
+  name: string;
+  manager?: string;
+  grade?: string;
+  school?: string;
 }
 
 /** 解析左侧名单年级列：学校简称 + 年级 + 班号（如 迪茵高三 6）。 */
@@ -91,10 +114,10 @@ function splitCellStudents(raw: string): string[] {
   if (/、/.test(s)) {
     return s
       .split('、')
-      .map((x) => x.trim())
+      .map((x) => x.replace(/^\s*一对二\s*/, '').trim())
       .filter(Boolean);
   }
-  return [s];
+  return [s.replace(/^\s*一对二\s*/, '').trim()];
 }
 
 /** 原表结构的完整课表：日期轴 + 老师块。 */
@@ -104,6 +127,8 @@ export interface WinterScheduleGrid {
   holidays: string[];
   stages: string[];
   teachers: WinterGridTeacher[];
+  /** 学管 → 颜色图例（来自原表 row2/row3 学管色块）。 */
+  managers: WinterManagerLegend[];
 }
 
 export interface WinterScheduleData {
@@ -209,12 +234,121 @@ function expandStudentName(raw: string): string[] {
   return [s];
 }
 
-interface RangeCell {
+export interface RangeCell {
   cellText?: string;
   rowFrom: number;
   rowTo: number;
   colFrom: number;
   colTo: number;
+  /** full 模式下返回的单元格底色（#AARRGGBB）；display 模式无。 */
+  cell_background_color?: string;
+  /** 是否合并单元格（合并区域由 origin 行/列承载文本）。 */
+  isMerge?: boolean;
+  originRow?: number;
+  originCol?: number;
+}
+
+/** 把原表 ARGB 底色（#AARRGGBB）转成 CSS 可用的 #RRGGBB；白底/无底色返回空串。 */
+export function toCssColor(raw: string | undefined | null): string {
+  const s = String(raw || '')
+    .trim()
+    .toUpperCase();
+  const m = s.match(/^#?(?:FF)?([0-9A-F]{6})$/);
+  if (!m) return '';
+  const css = '#' + m[1];
+  // 纯白底视为「无学管色」，避免整表被涂白
+  return css === '#FFFFFF' ? '' : css;
+}
+
+/**
+ * 从原表表头行（row2/row3 的学管色块）解析「学管 → 颜色」图例。
+ * 原表在 row2 col1..5、row3 col4..5 用纯色底写学管名，是学管着色的色源。
+ */
+export function parseManagerLegend(rangeData: RangeCell[]): WinterManagerLegend[] {
+  const out: WinterManagerLegend[] = [];
+  const seen = new Set<string>();
+  for (const c of rangeData) {
+    if (c.rowFrom > 3) continue;
+    if (c.colFrom > 6 || c.colTo > 6) continue;
+    const name = String(c.cellText || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const css = toCssColor(c.cell_background_color);
+    if (!name || !css) continue;
+    if (/^(学管|辅导学生|老师|时间|在读学生)$/.test(name)) continue;
+    const key = name + '|' + css;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ manager: name, color: String(c.cell_background_color || '').toUpperCase(), css });
+  }
+  return out;
+}
+
+/** 学生明细表里的一行原始文本（按列号取）。 */
+interface DetailRow {
+  manager?: string;
+  student?: string;
+  grade?: string;
+  school?: string;
+}
+
+/**
+ * 解析「学生明细」表：学管师 → 学生 → 年级/学校。
+ * 表里有两段结构：
+ *   - 段1：col7 学管师、col9 学生、col11 年级、col12 在读学校
+ *   - 段2：col42 学管师、col46 学生、col47 年级
+ * 行内可能是一对二「甲+乙」或「甲/乙」，统一拆开。
+ */
+export function parseDetailStudents(rangeData: RangeCell[]): WinterDetailStudent[] {
+  const blocks: Array<{ manager: number; student: number; grade: number; school: number }> = [
+    { manager: 7, student: 9, grade: 11, school: 12 },
+    { manager: 42, student: 46, grade: 47, school: 35 },
+  ];
+  const out = new Map<string, WinterDetailStudent>();
+  for (const b of blocks) {
+    const rows = new Map<number, DetailRow>();
+    for (const c of rangeData) {
+      if (c.rowFrom !== c.rowTo) continue;
+      const text = String(c.cellText || '').trim();
+      if (!text) continue;
+      const row = rows.get(c.rowFrom) ?? ({} as DetailRow);
+      if (c.colFrom === b.manager) row.manager = text;
+      else if (c.colFrom === b.student) row.student = text;
+      else if (c.colFrom === b.grade) row.grade = text;
+      else if (c.colFrom === b.school) row.school = text;
+      rows.set(c.rowFrom, row);
+    }
+    for (const row of rows.values()) {
+      if (!row.student) continue;
+      const names = splitCellStudents(row.student);
+      for (const name of names) {
+        if (!name || isDetailPlaceholder(name) || isNumericName(name)) continue;
+        const prev = out.get(name);
+        out.set(name, {
+          name,
+          manager: row.manager || prev?.manager,
+          grade: row.grade || prev?.grade,
+          school: row.school || prev?.school,
+        });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** 纯数字（如学号/班级号）不是学生名。 */
+function isNumericName(text: string): boolean {
+  return /^[0-9]+$/.test(text.trim());
+}
+
+/** 学生明细表里的占位/表头文本（表头词、1-基础 这类班型、刷题营）。 */
+function isDetailPlaceholder(text: string): boolean {
+  const s = text.trim();
+  if (isClassPlaceholder(s)) return true;
+  if (/^(学管师|学生|年级|在读学校|学生ID|学管师工号)$/.test(s)) return true;
+  if (/^[0-9]+-[\u4e00-\u9fa5]+$/.test(s)) return true;
+  if (/^(刷题营|自习|答疑|晚辅)$/.test(s)) return true;
+  return false;
 }
 
 const TIME_SLOT_RE = /^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/;
@@ -240,7 +374,16 @@ function isClassPlaceholder(text: string): boolean {
  *   - row6 起每位老师占若干行，col10 老师、col11 可教科目/班型、col12 时段、col13+ 日期列
  * 解析失败（无日期表头）返回空 teachers，不影响三元组解析。
  */
-export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
+export interface WinterGridExtras {
+  /** 与 grid 同尺寸的底色（#RRGGBB，无则空串）。 */
+  colors?: string[][];
+  /** 学管 → 颜色图例。 */
+  managers?: WinterManagerLegend[];
+  /** 学生名 → 明细（学管/年级/学校），来自学生明细表。 */
+  details?: Map<string, WinterDetailStudent>;
+}
+
+export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtras = {}): WinterScheduleGrid {
   const dates: string[] = [];
   const dateCols: number[] = [];
   const dateRow = grid[5] || [];
@@ -305,6 +448,9 @@ export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
   }
 
   const teachers: WinterGridTeacher[] = [];
+  const managerColor = new Map<string, string>();
+  for (const m of extras.managers ?? []) managerColor.set(m.manager, m.css);
+  const details = extras.details ?? new Map<string, WinterDetailStudent>();
   // 全局 学生名 → 学校简称/年级 映射（来自所有老师块左侧名单，用于补全右侧格子里的学生）
   const globalGrade = new Map<string, { school: string; grade: string; gradeRaw: string }>();
   for (const entry of byTeacher.values()) {
@@ -360,25 +506,43 @@ export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
         .trim();
       if (!TIME_SLOT_RE.test(time)) continue;
       const cells: string[] = [];
+      const cellColors: string[] = [];
       for (const c of dateCols) {
         const text = String(row[c] || '')
           .replace(/\n/g, ' ')
           .trim();
         cells.push(text);
+        let color = '';
+        if (text) {
+          for (const name of splitCellStudents(text)) {
+            const mgr = details.get(name)?.manager;
+            const css = mgr ? managerColor.get(mgr) : '';
+            if (css) {
+              color = css;
+              break;
+            }
+          }
+          if (!color) color = extras.colors?.[r]?.[c] || '';
+        }
+        cellColors.push(color);
         if (!text) continue;
         sessions += 1;
         for (const name of splitCellStudents(text)) {
           if (!name || studentMap.has(name)) continue;
           const info = localGrade.get(name) ?? globalGrade.get(name);
+          const detail = details.get(name);
+          const manager = detail?.manager || '';
           studentMap.set(name, {
             name,
-            school: info?.school || undefined,
-            grade: info?.grade || '',
+            school: info?.school || detail?.school || undefined,
+            grade: info?.grade || detail?.grade || '',
             gradeRaw: info?.gradeRaw,
+            manager: manager || undefined,
+            managerColor: manager ? managerColor.get(manager) : undefined,
           });
         }
       }
-      slots.push({ time, courseType, cells });
+      slots.push({ time, courseType, cells, cellColors });
     }
     if (slots.length === 0) continue;
     teachers.push({
@@ -390,7 +554,7 @@ export function parseWinterScheduleGrid(grid: string[][]): WinterScheduleGrid {
     });
   }
   teachers.sort((a, b) => a.teacher.localeCompare(b.teacher, 'zh'));
-  return { dates, weekdays, holidays, stages, teachers };
+  return { dates, weekdays, holidays, stages, teachers, managers: extras.managers ?? [] };
 }
 
 /** 重建 grid（含合并单元格展开）+ 解析老师块。 */
@@ -405,6 +569,22 @@ function buildGrid(rangeData: RangeCell[]): string[][] {
     }
   }
   return grid;
+}
+
+/** 与 buildGrid 同尺寸的底色网格（#RRGGBB，无底色为空串）。 */
+function buildColorGrid(rangeData: RangeCell[]): string[][] {
+  const colors: string[][] = [];
+  for (const c of rangeData) {
+    const css = toCssColor(c.cell_background_color);
+    if (!css) continue;
+    for (let r = c.rowFrom; r <= c.rowTo; r++) {
+      for (let col = c.colFrom; col <= c.colTo; col++) {
+        if (!colors[r]) colors[r] = [];
+        colors[r][col] = css;
+      }
+    }
+  }
+  return colors;
 }
 
 /**
@@ -532,12 +712,16 @@ export function explainKdocsCliFailure(err: unknown): string {
 }
 
 /** 调 kdocs-cli 读全表。 */
-async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> {
+async function fetchGrid(
+  fileId: string,
+  sheetId: number,
+  responseMode: 'display' | 'full' = 'display',
+): Promise<RangeCell[]> {
   const params = JSON.stringify({
     file_id: fileId,
     worksheet_id: sheetId,
     range: { rowFrom: 0, rowTo: 322, colFrom: 0, colTo: 63 },
-    response_mode: 'display',
+    response_mode: responseMode,
   });
   const cli = resolveKdocsCli();
   let stdout: string;
@@ -562,6 +746,16 @@ async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> 
     throw new Error('kdocs-cli 读取失败：' + text.slice(0, 200));
   }
   return payload.detail.rangeData;
+}
+
+/** 读「学生明细」表（worksheet 15）的学管师/学生/年级/学校列；读不到返回空数组（不阻塞课表同步）。 */
+async function fetchDetailStudents(fileId: string): Promise<RangeCell[]> {
+  try {
+    return await fetchGrid(fileId, 15, 'display');
+  } catch (err) {
+    log.warn({ err: (err as Error).message }, '学生明细表读取失败，课表仍按原表渲染');
+    return [];
+  }
 }
 
 /** 写库：事务删旧插新（owner_id 分区）。 */
@@ -729,10 +923,18 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
           '阶段「' + config.name + '」未配置金山文档 fileId，请在 .env 设置 WINTER_FILE_ID 或保存课表配置',
         );
       }
-      const rangeData = await fetchGrid(config.fileId, config.sheetId);
+      const rangeData = await fetchGrid(config.fileId, config.sheetId, 'full');
       const grid = buildGrid(rangeData);
       const rows = parseWinterSchedule(grid);
-      const scheduleGrid = parseWinterScheduleGrid(grid);
+      const managers = parseManagerLegend(rangeData);
+      const detailRange = await fetchDetailStudents(config.fileId);
+      const details = new Map<string, WinterDetailStudent>();
+      for (const s of parseDetailStudents(detailRange)) details.set(s.name, s);
+      const scheduleGrid = parseWinterScheduleGrid(grid, {
+        colors: buildColorGrid(rangeData),
+        managers,
+        details,
+      });
       if (rows.length === 0) {
         const durationMs = Date.now() - startedAt;
         const message = config.name + '解析出 0 条排课记录，请检查文档结构与列位置';
