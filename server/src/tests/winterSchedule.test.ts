@@ -23,6 +23,8 @@ import {
   resolveFileIdFromUrl,
   saveWinterConfigs,
   toCssColor,
+  splitTeacherCell,
+  pickScheduleSheet,
 } from '../renewal/winterSchedule.js';
 import type { RangeCell } from '../renewal/winterSchedule.js';
 import { initRenewalDb } from '../renewal/db.js';
@@ -600,5 +602,48 @@ describe('saveWinterConfigs', () => {
       ['spring', 'winter'],
     );
     assert.equal(back.find((c) => c.stage === 'spring')?.sheetId, 2);
+  });
+});
+
+describe('课表改进（m09039）', () => {
+  test('splitTeacherCell 拆分科组/姓名/职能/工号', () => {
+    assert.deepEqual(splitTeacherCell('数学\n罗锋\n(科组长)'), { group: '数学', name: '罗锋', extra: ['(科组长)'] });
+    assert.deepEqual(splitTeacherCell('理综\n胡冠华\n(职能)'), { group: '理综', name: '胡冠华', extra: ['(职能)'] });
+    assert.deepEqual(splitTeacherCell('数学\n梁文坚\nX6'), { group: '数学', name: '梁文坚', extra: ['X6'] });
+    assert.deepEqual(splitTeacherCell('数学 张老师'), { group: '数学', name: '张老师', extra: [] });
+    assert.deepEqual(splitTeacherCell('张老师'), { group: '', name: '张老师', extra: [] });
+  });
+
+  test('网格解析：老师只保留姓名、科组单独存，学生名单带排课次数', () => {
+    const g = parseWinterScheduleGrid(makeScheduleGrid());
+    const math = g.teachers.find((t) => t.teacher === '罗老师');
+    assert.ok(math);
+    assert.equal(math.group, '数学');
+    const yu = math.students.find((s) => s.name === '余一');
+    assert.ok(yu);
+    assert.equal(yu.sessions, 2);
+    const chen = math.students.find((s) => s.name === '陈二');
+    assert.ok(chen);
+    assert.equal(chen.sessions, 1);
+  });
+
+  test('pickScheduleSheet 优先名称含课表的可见非空子表', () => {
+    const sheets = [
+      { sheetId: 2, sheetName: '请假登记', isVisible: true, isEmpty: true },
+      { sheetId: 15, sheetName: '学生明细', isVisible: true, isEmpty: false },
+      { sheetId: 1, sheetName: '秋季课表', isVisible: true, isEmpty: false, isSchedule: true },
+      { sheetId: 3, sheetName: '春季课表', isVisible: false, isEmpty: false, isSchedule: true },
+    ];
+    assert.equal(pickScheduleSheet(sheets), 1);
+    assert.equal(pickScheduleSheet([{ sheetId: 15, sheetName: '学生明细', isVisible: true, isEmpty: false }]), 15);
+    assert.equal(pickScheduleSheet([{ sheetId: 2, sheetName: '请假登记', isVisible: true, isEmpty: true }]), undefined);
+  });
+
+  test('sheetId 可为 0 表示自动识别', () => {
+    initRenewalDb();
+    const saved = saveWinterConfigs(9004, [
+      { stage: 'auto', name: '自动识别子表', fileId: 'F1', sheetId: 0, enabled: true },
+    ]);
+    assert.equal(saved[0].sheetId, 0);
   });
 });

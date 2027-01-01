@@ -34,6 +34,8 @@ interface GridStudent {
   gradeRaw?: string;
   manager?: string;
   managerColor?: string;
+  /** 该学生被排课的次数。 */
+  sessions?: number;
 }
 interface ManagerLegend {
   manager: string;
@@ -42,6 +44,8 @@ interface ManagerLegend {
 }
 interface GridTeacher {
   teacher: string;
+  /** 科组（老师列第一行，如 数学/理综/英语）。 */
+  group?: string;
   subject: string;
   slots: GridSlot[];
   students: GridStudent[];
@@ -72,6 +76,13 @@ interface WinterStageConfig {
   docUrl?: string;
   enabled: boolean;
 }
+interface SheetInfo {
+  sheetId: number;
+  sheetName: string;
+  isVisible: boolean;
+  isEmpty: boolean;
+  isSchedule?: boolean;
+}
 
 export default function ScheduleView() {
   const { user } = useAuth();
@@ -83,7 +94,7 @@ export default function ScheduleView() {
   const [stage, setStage] = useState<string>('winter');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [subject, setSubject] = useState<string>('');
+  const [group, setGroup] = useState<string>('');
   const [teacher, setTeacher] = useState<string>('');
   const [search, setSearch] = useState<string>('');
   const [docUrl, setDocUrl] = useState<string>('');
@@ -94,6 +105,8 @@ export default function ScheduleView() {
   const [configMsg, setConfigMsg] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
   const [configDraft, setConfigDraft] = useState<WinterStageConfig[]>([]);
+  const [sheetOptions, setSheetOptions] = useState<Record<string, SheetInfo[]>>({});
+  const [loadingSheets, setLoadingSheets] = useState<string | null>(null);
 
   const load = async (targetStage: string = stage) => {
     setLoading(true);
@@ -117,8 +130,32 @@ export default function ScheduleView() {
       const res = await api.get<ConfigResponse>('/renewal/analytics/winter-schedule/config');
       setStageConfigs(res.configs);
       setConfigDraft(res.configs.map((c) => ({ ...c })));
+      // 打开配置时自动读取每个阶段的线上子表列表（有链接或 fileId 就预取）
+      for (const c of res.configs) {
+        if (c.fileId || c.docUrl) {
+          void prefetchSheets(c.stage, c.fileId, c.docUrl);
+        }
+      }
     } catch (err) {
       setConfigMsg(err instanceof Error ? err.message : '读取阶段配置失败');
+    }
+  }
+  async function prefetchSheets(key: string, fileIdIn: string, docUrlIn?: string) {
+    try {
+      let fileId = fileIdIn?.trim();
+      if (!fileId && docUrlIn?.trim()) {
+        const resolved = await api.post<{ fileId: string }>('/renewal/analytics/winter-schedule/resolve-file-id', {
+          url: docUrlIn.trim(),
+        });
+        fileId = resolved.fileId;
+      }
+      if (!fileId) return;
+      const res = await api.get<{ sheets: SheetInfo[]; suggestedSheetId?: number }>(
+        '/renewal/analytics/winter-schedule/sheets?fileId=' + encodeURIComponent(fileId),
+      );
+      setSheetOptions((prev) => ({ ...prev, [key]: res.sheets }));
+    } catch {
+      /* 预取失败不影响手动操作 */
     }
   }
   async function refreshStages(preferStage?: string) {
@@ -146,15 +183,40 @@ export default function ScheduleView() {
     setSavingConfig(true);
     setConfigMsg(null);
     try {
+      // 保存前先把填了链接但没填 file_id 的条目解析掉
+      const draft = configDraft.map((c) => ({ ...c }));
+      for (const c of draft) {
+        if (!c.fileId?.trim() && c.docUrl?.trim()) {
+          const resolved = await api.post<{ fileId: string }>('/renewal/analytics/winter-schedule/resolve-file-id', {
+            url: c.docUrl.trim(),
+          });
+          c.fileId = resolved.fileId;
+        }
+      }
       const res = await api.put<ConfigResponse>('/renewal/analytics/winter-schedule/config', {
-        configs: configDraft,
+        configs: draft,
       });
       setStageConfigs(res.configs);
       setConfigDraft(res.configs.map((c) => ({ ...c })));
-      setConfigMsg('配置已保存');
+      setConfigMsg('配置已保存，正在同步课表…');
       const firstEnabled = res.configs.find((c) => c.enabled)?.stage;
       const nextStage = firstEnabled ?? stage;
       await refreshStages(nextStage);
+      // 自动同步启用的阶段，让新保存的课表立刻出现在界面上
+      const targets = res.configs.filter((c) => c.enabled && c.stage);
+      const results: string[] = [];
+      for (const s of targets) {
+        try {
+          const syncRes = await api.post<{ status: string; message?: string }>(
+            '/renewal/analytics/winter-schedule/sync',
+            { stage: s.stage },
+          );
+          results.push(syncRes.message || s.name + (syncRes.status === 'succeeded' ? ' 同步成功' : ' 同步失败'));
+        } catch (err) {
+          results.push(s.name + '：' + (err instanceof Error ? err.message : '同步失败'));
+        }
+      }
+      setConfigMsg(results.length > 0 ? '配置已保存并同步：' + results.join('；') : '配置已保存');
       await load(nextStage);
     } catch (err) {
       setConfigMsg(err instanceof Error ? err.message : '保存配置失败');
@@ -162,21 +224,37 @@ export default function ScheduleView() {
       setSavingConfig(false);
     }
   }
-  async function resolveConfigFileId(index: number) {
+  async function loadSheets(index: number) {
     const cfg = configDraft[index];
-    if (!cfg?.docUrl?.trim()) {
-      setConfigMsg('请先填写文档链接');
-      return;
-    }
-    setConfigMsg('正在解析 file_id…');
+    if (!cfg) return;
+    let fileId = cfg.fileId?.trim();
     try {
-      const res = await api.post<{ fileId: string }>('/renewal/analytics/winter-schedule/resolve-file-id', {
-        url: cfg.docUrl.trim(),
-      });
-      setConfigDraft((list) => list.map((c, j) => (j === index ? { ...c, fileId: res.fileId } : c)));
-      setConfigMsg('已解析 file_id：' + res.fileId);
+      setLoadingSheets(cfg.stage || String(index));
+      if (!fileId && cfg.docUrl?.trim()) {
+        const resolved = await api.post<{ fileId: string }>('/renewal/analytics/winter-schedule/resolve-file-id', {
+          url: cfg.docUrl.trim(),
+        });
+        fileId = resolved.fileId;
+        setConfigDraft((list) => list.map((c, j) => (j === index ? { ...c, fileId: resolved.fileId } : c)));
+      }
+      if (!fileId) {
+        setConfigMsg('请先填写文档链接或 file_id');
+        return;
+      }
+      const res = await api.get<{ sheets: SheetInfo[]; suggestedSheetId?: number }>(
+        '/renewal/analytics/winter-schedule/sheets?fileId=' + encodeURIComponent(fileId),
+      );
+      setSheetOptions((prev) => ({ ...prev, [cfg.stage || String(index)]: res.sheets }));
+      if (res.suggestedSheetId != null) {
+        setConfigDraft((list) =>
+          list.map((c, j) => (j === index ? { ...c, sheetId: res.suggestedSheetId as number } : c)),
+        );
+      }
+      setConfigMsg('已读取子表：' + res.sheets.map((s) => s.sheetName).join('、'));
     } catch (err) {
-      setConfigMsg(err instanceof Error ? err.message : '解析 file_id 失败');
+      setConfigMsg(err instanceof Error ? err.message : '读取子表失败');
+    } finally {
+      setLoadingSheets(null);
     }
   }
   async function syncWinter() {
@@ -248,22 +326,22 @@ export default function ScheduleView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, isAdmin]);
 
-  const subjects = useMemo(() => {
-    const fromRows = rows.map((r) => r.subject);
-    const fromGrid = grid ? grid.teachers.map((t) => t.subject) : [];
-    return Array.from(new Set([...fromRows, ...fromGrid])).sort();
-  }, [rows, grid]);
+  const groups = useMemo(() => {
+    const fromGrid = grid ? grid.teachers.map((t) => t.group || t.subject) : [];
+    return Array.from(new Set(fromGrid.filter(Boolean))).sort();
+  }, [grid]);
   const teachers = useMemo(() => {
-    const fromRows = rows.map((r) => r.teacher);
-    const fromGrid = grid ? grid.teachers.map((t) => t.teacher) : [];
-    return Array.from(new Set([...fromRows, ...fromGrid])).sort();
+    if (grid && grid.teachers.length > 0) {
+      return Array.from(new Set(grid.teachers.map((t) => t.teacher))).sort();
+    }
+    return Array.from(new Set(rows.map((r) => r.teacher))).sort();
   }, [rows, grid]);
 
   const filteredGridTeachers = useMemo(() => {
     if (!grid) return [];
     const q = search.trim().toLowerCase();
     return grid.teachers.filter((t) => {
-      if (subject && t.subject !== subject) return false;
+      if (group && (t.group || t.subject) !== group) return false;
       if (teacher && t.teacher !== teacher) return false;
       if (q) {
         const inTeacher = t.teacher.toLowerCase().includes(q);
@@ -273,11 +351,10 @@ export default function ScheduleView() {
       }
       return true;
     });
-  }, [grid, subject, teacher, search]);
+  }, [grid, group, teacher, search]);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
-      if (subject && r.subject !== subject) return false;
       if (teacher && r.teacher !== teacher) return false;
       if (search) {
         const q = search.trim().toLowerCase();
@@ -285,7 +362,7 @@ export default function ScheduleView() {
       }
       return true;
     });
-  }, [rows, subject, teacher, search]);
+  }, [rows, teacher, search]);
 
   const exportCsv = () => {
     const columns: CsvColumn<ScheduleRow>[] = [
@@ -296,6 +373,28 @@ export default function ScheduleView() {
       { label: '班型', value: (r) => r.classType ?? '' },
       { label: '阶段', value: (r) => r.stage },
     ];
+    if (grid && filteredGridTeachers.length > 0) {
+      const exportRows: ScheduleRow[] = [];
+      for (const t of filteredGridTeachers) {
+        for (const slot of t.slots) {
+          const idxs = shownDatesForExport(grid, slot, t);
+          for (const idx of idxs) {
+            const cell = slot.cells[idx] ?? '';
+            if (!cell) continue;
+            exportRows.push({
+              teacher: t.teacher,
+              subject: t.group || t.subject,
+              student: cell,
+              timeSlot: slot.weekendTime ? slot.time + ' / 周末 ' + slot.weekendTime : slot.time,
+              classType: slot.courseType || undefined,
+              stage: grid.stageLabels?.[idx] ?? '',
+            });
+          }
+        }
+      }
+      downloadCsv('课表-' + stage, columns, exportRows);
+      return;
+    }
     downloadCsv('课表-' + stage, columns, filtered);
   };
 
@@ -392,12 +491,12 @@ export default function ScheduleView() {
               />
             </div>
             <select
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              value={group}
+              onChange={(e) => setGroup(e.target.value)}
               className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-slate-900"
             >
-              <option value="">全部科目</option>
-              {subjects.map((s) => (
+              <option value="">全部科组</option>
+              {groups.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
@@ -488,54 +587,71 @@ export default function ScheduleView() {
                       className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
                     />
                   </label>
-                  <label className="text-xs text-slate-600 dark:text-slate-300">
-                    file_id
-                    <div className="mt-1 flex gap-2">
-                      <input
-                        type="text"
-                        value={cfg.fileId}
-                        placeholder="留空则同步时从文档链接自动解析"
-                        onChange={(e) => {
-                          const next = configDraft.map((c, j) => (j === i ? { ...c, fileId: e.target.value } : c));
-                          setConfigDraft(next);
-                        }}
-                        className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void resolveConfigFileId(i)}
-                        title="根据上面的文档链接解析 file_id"
-                        className="shrink-0 rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
-                      >
-                        从链接解析
-                      </button>
-                    </div>
-                  </label>
-                  <label className="text-xs text-slate-600 dark:text-slate-300">
-                    sheet_id
-                    <input
-                      type="number"
-                      value={cfg.sheetId}
-                      onChange={(e) => {
-                        const next = configDraft.map((c, j) =>
-                          j === i ? { ...c, sheetId: Number(e.target.value) } : c,
-                        );
-                        setConfigDraft(next);
-                      }}
-                      className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
-                    />
-                  </label>
                   <label className="text-xs text-slate-600 dark:text-slate-300 sm:col-span-2">
                     文档链接
                     <input
                       type="text"
                       value={cfg.docUrl ?? ''}
+                      placeholder="粘贴金山文档链接，保存后自动解析并同步"
                       onChange={(e) => {
                         const next = configDraft.map((c, j) => (j === i ? { ...c, docUrl: e.target.value } : c));
                         setConfigDraft(next);
                       }}
                       className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
                     />
+                  </label>
+                  <label className="text-xs text-slate-600 dark:text-slate-300">
+                    课表子表
+                    <div className="mt-1 flex gap-2">
+                      {sheetOptions[cfg.stage || String(i)] && sheetOptions[cfg.stage || String(i)].length > 0 ? (
+                        <select
+                          value={
+                            sheetOptions[cfg.stage || String(i)].some((s) => s.sheetId === cfg.sheetId)
+                              ? cfg.sheetId
+                              : 0
+                          }
+                          onChange={(e) => {
+                            const next = configDraft.map((c, j) =>
+                              j === i ? { ...c, sheetId: Number(e.target.value) } : c,
+                            );
+                            setConfigDraft(next);
+                          }}
+                          className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                        >
+                          <option value={0}>自动识别课表子表</option>
+                          {sheetOptions[cfg.stage || String(i)].map((s) => (
+                            <option key={s.sheetId} value={s.sheetId}>
+                              {s.sheetName}
+                              {s.isSchedule ? '（课表）' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="number"
+                          min={0}
+                          value={cfg.sheetId}
+                          title="0 表示自动识别课表子表"
+                          onChange={(e) => {
+                            const next = configDraft.map((c, j) =>
+                              j === i ? { ...c, sheetId: Number(e.target.value) } : c,
+                            );
+                            setConfigDraft(next);
+                          }}
+                          className="w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void loadSheets(i)}
+                        disabled={loadingSheets === (cfg.stage || String(i))}
+                        title="根据文档链接读取线上子表列表"
+                        className="shrink-0 rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        {loadingSheets === (cfg.stage || String(i)) ? '读取中…' : '读取子表'}
+                      </button>
+                    </div>
+                    {cfg.fileId && <p className="mt-1 truncate text-[10px] text-slate-400">file_id：{cfg.fileId}</p>}
                   </label>
                 </div>
                 <label className="mt-2 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
@@ -564,7 +680,7 @@ export default function ScheduleView() {
             <button
               type="button"
               onClick={() => {
-                const next = [...configDraft, { stage: '', name: '', fileId: '', sheetId: 1, enabled: true }];
+                const next = [...configDraft, { stage: '', name: '', fileId: '', sheetId: 0, enabled: true }];
                 setConfigDraft(next);
               }}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -590,6 +706,15 @@ function managerOfColor(color: string | undefined, grid: ScheduleGrid): string {
   if (!color) return '';
   const hit = (grid.managers ?? []).find((m) => m.css.toLowerCase() === color.toLowerCase());
   return hit ? ' · 学管：' + hit.manager : '';
+}
+
+/** 导出 CSV 时返回有课的日期列下标（全部日期轴）。 */
+function shownDatesForExport(_grid: ScheduleGrid, slot: GridSlot, _teacher: GridTeacher): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < slot.cells.length; i++) {
+    if ((slot.cells[i] ?? '').trim()) out.push(i);
+  }
+  return out;
 }
 
 /** 单个老师块：左侧在读学生名单 + 右侧 时段 × 日期 二维课表。 */
@@ -621,9 +746,9 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/70 shadow-sm dark:border-slate-700 dark:bg-slate-900/60">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
-        <span className="rounded-lg bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">
-          {teacher.subject || '—'}
-        </span>
+        {teacher.group && (
+          <span className="rounded-lg bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">{teacher.group}</span>
+        )}
         <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{teacher.teacher}</span>
         <span className="inline-flex items-center gap-1 text-xs text-slate-500">
           <Users className="h-3.5 w-3.5" /> {teacher.students.length} 名学生 · {teacher.sessions} 次课
@@ -692,8 +817,16 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                     {s.school && <span className="font-medium text-slate-500 dark:text-slate-300">{s.school}</span>}
                     {s.grade && <span>{s.grade}</span>}
                   </span>
+                  {typeof s.sessions === 'number' && s.sessions > 0 && (
+                    <span
+                      className="ml-auto shrink-0 rounded bg-brand-50 px-1 text-[10px] font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
+                      title={'排课 ' + s.sessions + ' 次'}
+                    >
+                      {s.sessions}次
+                    </span>
+                  )}
                   {s.manager && (
-                    <span className="ml-auto shrink-0 rounded bg-slate-200/70 px-1 text-[10px] text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+                    <span className="shrink-0 rounded bg-slate-200/70 px-1 text-[10px] text-slate-500 dark:bg-slate-700 dark:text-slate-300">
                       {s.manager}
                     </span>
                   )}
@@ -703,7 +836,16 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
           </aside>
         )}
         <div className="min-w-0 flex-1">
-          <table className="w-full min-w-[900px] border-collapse text-xs" aria-label={teacher.teacher + ' 课表'}>
+          <table
+            className="w-full min-w-[900px] table-fixed border-collapse text-xs"
+            aria-label={teacher.teacher + ' 课表'}
+          >
+            <colgroup>
+              <col className="w-[120px]" />
+              {shownIdx.map((i) => (
+                <col key={i} className="w-[84px]" />
+              ))}
+            </colgroup>
             <thead>
               <tr className="bg-slate-50/70 dark:bg-slate-800/50">
                 <th className="sticky left-0 z-10 border border-slate-200 bg-slate-50/95 px-2 py-1.5 text-left font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800">
@@ -723,21 +865,26 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
             <tbody>
               {teacher.slots.map((slot) => (
                 <tr key={slot.time}>
-                  <th className="sticky left-0 z-10 border border-slate-200 bg-white/95 px-2 py-1 text-left align-top font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
-                    <div>{slot.time}</div>
+                  <th className="sticky left-0 z-10 h-16 w-[120px] border border-slate-200 bg-white/95 px-2 py-1 text-left align-middle font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900">
+                    <div className="truncate">{slot.time}</div>
                     {slot.weekendTime && (
-                      <div className="text-[10px] font-normal text-slate-400">周末 {slot.weekendTime}</div>
+                      <div className="truncate text-[10px] font-normal text-slate-400">周末 {slot.weekendTime}</div>
                     )}
-                    {slot.courseType && <div className="text-[10px] font-normal text-slate-400">{slot.courseType}</div>}
                   </th>
                   {shownIdx.map((i) => {
                     const cell = slot.cells[i] ?? '';
                     return (
                       <td
                         key={i}
-                        title={cell ? cell + managerOfColor(slot.cellColors?.[i], grid) : undefined}
+                        title={
+                          cell
+                            ? cell +
+                              managerOfColor(slot.cellColors?.[i], grid) +
+                              (slot.courseType ? ' · ' + slot.courseType : '')
+                            : slot.courseType || undefined
+                        }
                         className={
-                          'border border-slate-200 px-1 py-1 text-center align-top dark:border-slate-700 ' +
+                          'h-16 w-[84px] max-w-[84px] overflow-hidden border border-slate-200 px-1 py-1 text-center align-middle text-[11px] leading-tight dark:border-slate-700 ' +
                           (cell
                             ? slot.cellColors?.[i]
                               ? 'font-medium text-slate-800'
@@ -746,7 +893,7 @@ function GridTeacherCard({ teacher, grid }: { teacher: GridTeacher; grid: Schedu
                         }
                         style={cell && slot.cellColors?.[i] ? { backgroundColor: slot.cellColors[i] } : undefined}
                       >
-                        {cell || '·'}
+                        <span className="block truncate">{cell || '·'}</span>
                       </td>
                     );
                   })}

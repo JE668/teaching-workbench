@@ -1116,6 +1116,40 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
   // 多阶段课表：winter_schedule 加 stage 列区分阶段（默认 winter）。
   ensureColumn('winter_schedule', 'stage', "TEXT NOT NULL DEFAULT 'winter'");
+  // 旧库的 winter_schedule 唯一约束是 (owner_id, subject, teacher, student)，不含 stage，
+  // 导致同步第二个阶段（如 winter_2027）时插入冲突。这里重建表，把 stage 纳入唯一约束。
+  {
+    const scheduleRow = database
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'winter_schedule'")
+      .get() as { sql?: string } | undefined;
+    if (scheduleRow?.sql && !scheduleRow.sql.includes('UNIQUE(owner_id, stage, subject, teacher, student)')) {
+      database.exec(`
+        CREATE TABLE winter_schedule_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          owner_id INTEGER NOT NULL DEFAULT 1,
+          subject TEXT NOT NULL,
+          teacher TEXT NOT NULL,
+          student TEXT NOT NULL,
+          class_type TEXT,
+          time_slot TEXT,
+          source_file_id TEXT,
+          fetched_at TEXT NOT NULL DEFAULT (datetime('now', '+8 hours')),
+          stage TEXT NOT NULL DEFAULT 'winter',
+          UNIQUE(owner_id, stage, subject, teacher, student)
+        );
+        INSERT OR IGNORE INTO winter_schedule_new
+          (id, owner_id, subject, teacher, student, class_type, time_slot, source_file_id, fetched_at, stage)
+          SELECT id, owner_id, subject, teacher, student, class_type, time_slot, source_file_id, fetched_at, stage
+          FROM winter_schedule;
+        DROP TABLE winter_schedule;
+        ALTER TABLE winter_schedule_new RENAME TO winter_schedule;
+      `);
+      database.exec('CREATE INDEX IF NOT EXISTS idx_winter_schedule_owner ON winter_schedule(owner_id)');
+      database.exec(
+        'CREATE INDEX IF NOT EXISTS idx_winter_schedule_student ON winter_schedule(owner_id, student, subject)',
+      );
+    }
+  }
   // BI 排课数据总览每行带具体上课日 dt；周窗口快照里保留下来，页面才能给出「上次预排」到日。
   ensureColumn('renewal_plan_course', 'plan_date', 'TEXT');
   // 单科周平均（周）：中心周汇总值，用来展示连续两周趋势；明细只有科次行，不重复存汇总指标。

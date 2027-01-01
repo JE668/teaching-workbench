@@ -36,6 +36,8 @@ export interface WinterScheduleRow {
 export interface WinterGridTeacher {
   /** 老师显示名（原文，含换行归一）。 */
   teacher: string;
+  /** 科组（老师列第一行，如 数学/理综/英语/文综/新华），来自原表。 */
+  group?: string;
   /** 老师主科（用于筛选/着色）。 */
   subject: string;
   /** 时段行（按原表顺序，固定 6 行）。 */
@@ -71,6 +73,8 @@ export interface WinterGridStudent {
   manager?: string;
   /** 学管着色（#RRGGBB），无则空。 */
   managerColor?: string;
+  /** 该学生在右侧课表格子里出现的次数（排课次数）。 */
+  sessions?: number;
 }
 
 /** 原表「学管」色块：学管名 → 颜色（来自课表 row2/row3 学管图例）。 */
@@ -434,6 +438,45 @@ function normalizeTeacherName(raw: string): string {
     .trim();
 }
 
+/**
+ * 拆分老师单元格：原表是「数学\n罗锋\n(科组长)」或「理综\n胡冠华\n(职能)」。
+ * 返回科组（第一行）、纯姓名（第二行，去掉职能/科组长/工号后缀）、其余信息（职能/工号等）。
+ */
+export function splitTeacherCell(raw: string): { group: string; name: string; extra: string[] } {
+  const lines = String(raw || '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return { group: '', name: '', extra: [] };
+  // 单行：可能是「数学 罗老师」（空格分隔的科组 + 姓名），或只有姓名
+  if (lines.length === 1) {
+    const single = normalizeTeacherName(lines[0]);
+    const parts = single.split(' ');
+    if (parts.length >= 2 && /^[\u4e00-\u9fa5]{2,4}$/.test(parts[1])) {
+      return { group: parts[0], name: parts[1], extra: parts.slice(2) };
+    }
+    return { group: '', name: single, extra: [] };
+  }
+  const group = normalizeTeacherName(lines[0]);
+  // 姓名取第二行；括号内是职能（科组长/职能），工号形如 X12345 归入 extra
+  let name = '';
+  const extra: string[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    const isRole = /^[（(].*[)）]$/.test(line);
+    const isCode = /^[A-Za-z]?\d{2,}$/.test(line);
+    if (isRole || isCode) {
+      extra.push(line);
+      continue;
+    }
+    if (!name) name = normalizeTeacherName(line);
+    else extra.push(line);
+  }
+  if (!name) name = normalizeTeacherName(lines[1] || '');
+  return { group, name, extra };
+}
+
 /** 课表版式：从原表表头自动识别出的行列位（寒假 / 春秋季两套结构）。 */
 export interface ScheduleLayout {
   /** 日期表头所在行（含 8/31 这类 M/D 文本）。 */
@@ -624,7 +667,10 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
       if (subj) mainCounts[subj] = (mainCounts[subj] || 0) + 1;
     }
     const top = Object.entries(mainCounts).sort((a, b) => b[1] - a[1])[0];
-    const subject = top ? top[0] : normalizeTeacherName(entry.teacher).split(' ')[0] || '';
+    const split = splitTeacherCell(entry.teacher);
+    // 科组取老师列第一行；主科取众数，缺省回退科组名/姓名首段
+    const group = split.group || normalizeTeacherName(entry.teacher).split(' ')[0] || '';
+    const subject = top ? top[0] : group;
 
     const slots: WinterGridSlot[] = [];
     // 左侧名单（本老师块）：姓名 → 学校简称/年级
@@ -690,21 +736,30 @@ export function parseWinterScheduleGrid(grid: string[][], extras: WinterGridExtr
             gradeRaw: info?.gradeRaw,
             manager: manager || undefined,
             managerColor: manager ? managerColor.get(manager) : undefined,
+            sessions: 0,
           });
+        }
+        // 每个出现的学生计数 +1（排课次数）
+        for (const name of splitCellStudents(text)) {
+          const st = studentMap.get(name);
+          if (st) st.sessions = (st.sessions ?? 0) + 1;
         }
       }
       slots.push({ time, weekendTime: otherTimes[0] || undefined, courseType, cells, cellColors });
     }
     if (slots.length === 0) continue;
     teachers.push({
-      teacher: entry.teacher,
+      teacher: split.name || entry.teacher,
+      group,
       subject,
       slots,
       students: [...studentMap.values()],
       sessions,
     });
   }
-  teachers.sort((a, b) => a.teacher.localeCompare(b.teacher, 'zh'));
+  teachers.sort(
+    (a, b) => (a.group || '').localeCompare(b.group || '', 'zh') || a.teacher.localeCompare(b.teacher, 'zh'),
+  );
   return { dates, weekdays, holidays, stages, stageLabels, teachers, managers: extras.managers ?? [] };
 }
 
@@ -906,6 +961,64 @@ export async function fetchGrid(
 
 /** kdocs-cli 单次读取上限（格数）。 */
 const KDOCS_MAX_CELLS_PER_READ = 50000;
+
+/** 子表信息（get-sheets-info）。 */
+export interface KdocsSheetInfo {
+  sheetId: number;
+  sheetName: string;
+  isVisible: boolean;
+  isEmpty: boolean;
+  isSchedule?: boolean;
+}
+
+/** 读文档全部子表列表（用于配置时选择课表子表）。 */
+export async function fetchSheets(fileId: string): Promise<KdocsSheetInfo[]> {
+  const cli = resolveKdocsCli();
+  let stdout: string;
+  try {
+    const result = await execFileAsync(cli, ['sheet', 'get-sheets-info', JSON.stringify({ file_id: fileId })], {
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    stdout = result.stdout;
+  } catch (err) {
+    throw new Error(explainKdocsCliFailure(err));
+  }
+  const text = stdout.trim();
+  if (!text) throw new Error('kdocs-cli 返回空输出');
+  let payload: { detail?: { sheetsInfo?: Array<Record<string, unknown>> } };
+  try {
+    payload = JSON.parse(text) as { detail?: { sheetsInfo?: Array<Record<string, unknown>> } };
+  } catch {
+    throw new Error('kdocs-cli 输出不是合法 JSON');
+  }
+  const list = payload.detail?.sheetsInfo ?? [];
+  if (list.length === 0) throw new Error('文档没有可用的子表');
+  return list.map((s) => {
+    const sheetName = String(s.sheetName ?? '');
+    return {
+      sheetId: Number(s.sheetId),
+      sheetName,
+      isVisible: s.isVisible !== false,
+      isEmpty: s.isEmpty === true,
+      isSchedule: /课表/.test(sheetName),
+    };
+  });
+}
+
+/**
+ * 自动识别课表子表：优先名称含「课表」的可见非空子表，其次任何含课表名的，
+ * 再其次第一个可见非空子表。识别不到返回 undefined。
+ */
+export function pickScheduleSheet(sheets: KdocsSheetInfo[]): number | undefined {
+  const usable = sheets.filter((s) => !s.isEmpty);
+  const byName = usable.find((s) => s.isSchedule && s.isVisible);
+  if (byName) return byName.sheetId;
+  const anyName = usable.find((s) => s.isSchedule);
+  if (anyName) return anyName.sheetId;
+  const visible = usable.find((s) => s.isVisible);
+  return visible?.sheetId;
+}
 
 /** 读工作表实际范围（get-sheets-info）。 */
 export async function fetchSheetBounds(
@@ -1129,7 +1242,9 @@ export function saveWinterConfigs(userId: number, configs: WinterStageConfig[]):
     // fileId 可留空：只要填了文档链接，同步时会自动解析 file_id；两者都空才报错。
     if (!c.fileId && !c.docUrl?.trim())
       throw new Error(c.stage + ' 的 file_id 不能为空（可填文档链接，同步时自动解析）');
-    if (!Number.isInteger(c.sheetId) || c.sheetId < 1) throw new Error(c.stage + ' 的 sheet_id 必须为正整数');
+    // sheetId 为 0 或留空表示「自动识别课表子表」
+    if (c.sheetId != null && (!Number.isInteger(c.sheetId) || c.sheetId < 0))
+      throw new Error(c.stage + ' 的 sheet_id 必须为非负整数（0 表示自动识别）');
   }
   const upsert = renewalDb.prepare(`
     INSERT INTO winter_schedule_config (owner_id, stage, name, file_id, sheet_id, doc_url, enabled, updated_at)
@@ -1182,7 +1297,25 @@ export async function runWinterScheduleSync(userId: number, stage?: string): Pro
             '」未配置金山文档 fileId：请在页面「管理配置」里填文档链接或 file_id（.env 的 WINTER_FILE_ID 仅用于默认寒假阶段）',
         );
       }
-      const rangeData = await fetchGridChunked(fileId, config.sheetId, 'full');
+      // sheetId 未显式配置（或不是合法正整数）时自动识别课表子表
+      let sheetId = config.sheetId;
+      if (!Number.isInteger(sheetId) || sheetId < 1) {
+        const sheets = await fetchSheets(fileId);
+        const picked = pickScheduleSheet(sheets);
+        if (picked == null) throw new Error('文档中未找到可用的课表子表，请在「管理配置」里手动选择子表');
+        sheetId = picked;
+        // 记住自动识别的子表 id，后续同步无需再次查询子表列表
+        try {
+          renewalDb
+            .prepare(
+              "UPDATE winter_schedule_config SET sheet_id = ?, updated_at = datetime('now', '+8 hours') WHERE owner_id = ? AND stage = ?",
+            )
+            .run(sheetId, userId, cfg);
+        } catch {
+          /* 写回失败不影响本次同步 */
+        }
+      }
+      const rangeData = await fetchGridChunked(fileId, sheetId, 'full');
       const grid = buildGrid(rangeData);
       const rows = parseWinterSchedule(grid);
       const managers = parseManagerLegend(rangeData);

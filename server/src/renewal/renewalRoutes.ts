@@ -15,6 +15,8 @@ import {
   getWinterStages,
   redactWinterConfigs,
   resolveFileIdFromUrl,
+  fetchSheets,
+  pickScheduleSheet,
 } from './winterSchedule.js';
 import type { WinterStageConfig } from './winterSchedule.js';
 import { getActionList } from './actionList.js';
@@ -1381,6 +1383,22 @@ router.post(
     try {
       const fileId = await resolveFileIdFromUrl(url);
       return res.json({ fileId });
+    } catch (error) {
+      return res.status(400).json({ code: 'bad_request', message: (error as Error).message });
+    }
+  }),
+);
+
+/** 读取文档子表列表并自动识别课表子表（管理员配置时用）。query: fileId。 */
+router.get(
+  '/analytics/winter-schedule/sheets',
+  requireAdmin,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const fileId = String(req.query.fileId ?? '').trim();
+    if (!fileId) return res.status(400).json({ code: 'bad_request', message: '缺少 fileId' });
+    try {
+      const sheets = await fetchSheets(fileId);
+      return res.json({ sheets, suggestedSheetId: pickScheduleSheet(sheets) });
     } catch (error) {
       return res.status(400).json({ code: 'bad_request', message: (error as Error).message });
     }
