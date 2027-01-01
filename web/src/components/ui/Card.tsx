@@ -7,7 +7,7 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
   <div
     ref={ref}
     className={cn(
-      'glass-surface glass-hover shine-border card-premium press-scale group rounded-2xl border transition-all duration-300',
+      'glass-surface glass-hover shine-border card-premium group rounded-2xl border transition-all duration-300',
       className,
     )}
     {...props}

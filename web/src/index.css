@@ -779,10 +779,6 @@
     box-shadow: var(--shadow-card-hover);
   }
 
-  .btn-primary:active:not(:disabled) {
-    transform: translateY(0);
-  }
-
   .btn-secondary {
     background: var(--color-neutral-100);
     color: var(--text-secondary);
@@ -2165,13 +2161,6 @@
     padding-bottom: 0.5rem;
   }
 
-  .press-scale {
-    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .press-scale:active {
-    transform: scale(0.99);
-  }
-
   /* 数字滚动（count-up）KPI 数字入场 */
   .kpi-number {
     display: inline-block;
@@ -2280,7 +2269,6 @@
     .btn-sheen::after,
     .icon-float,
     .arrow-slide,
-    .press-scale,
     .kpi-number-enter,
     .stagger-enter,
     .nav-shine-active::after {
@@ -2289,7 +2277,6 @@
     .card-premium:hover {
       transform: none;
     }
-    .press-scale:active,
     .glass-hover:hover {
       transform: none;
     }
