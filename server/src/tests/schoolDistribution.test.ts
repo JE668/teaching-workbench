@@ -21,22 +21,6 @@ function seedReport(userId: number, month: string): number {
   return Number(result.lastInsertRowid);
 }
 
-function seedStudent(
-  reportId: number,
-  id: string,
-  name: string,
-  school: string,
-  grade: string,
-  status: string,
-  manager: string,
-) {
-  renewalDb
-    .prepare(
-      'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, grade, student_status, manager) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    )
-    .run(reportId, '2026-12-18', id, name, school, grade, status, manager);
-}
-
 function seedStatus(ownerId: number, studentId: string, productType: string) {
   renewalDb
     .prepare(
