@@ -304,3 +304,52 @@ describe('AiMetrics business names', () => {
     expect(document.body.textContent).not.toContain('multimodal_observations');
   });
 });
+
+describe('AiMetrics average word count null vs zero', () => {
+  beforeEach(() => {
+    request.mockReset();
+    request.mockImplementation(async (path: string) => {
+      if (path.startsWith('/ai-metrics/summary')) {
+        return {
+          summary: [
+            { ...summary[0], group: 'followup_stream', avg_word_count: 0, calls: 3, success_count: 3 },
+            { ...summary[1], group: 'followup_once', avg_word_count: null, calls: 1, success_count: 1, error_count: 0 },
+          ],
+        };
+      }
+      if (path.startsWith('/ai-metrics/timeseries')) return { data: [] };
+      if (path.startsWith('/ai-metrics/endpoints')) {
+        return {
+          endpoints: [
+            { ...endpoints[0], endpoint: 'followup_stream', avgWordCount: 0 },
+            { ...endpoints[1], endpoint: 'followup_once', avgWordCount: null },
+          ],
+        };
+      }
+      if (path.startsWith('/ai-metrics/errors')) return { errors: [] };
+      throw new Error('unexpected request: ' + path);
+    });
+  });
+
+  it('shows 0 for a measured zero and — only when the average is missing', async () => {
+    renderWithProviders(<AiMetrics />);
+    const zeroRow = (await screen.findByText('课后回访（逐段生成）')).closest('tr') as HTMLElement;
+    const nullRow = screen.getByText('课后回访（整篇生成）').closest('tr') as HTMLElement;
+    const zeroCells = Array.from(zeroRow.querySelectorAll('td')).map((td) => td.textContent);
+    const nullCells = Array.from(nullRow.querySelectorAll('td')).map((td) => td.textContent);
+    expect(zeroCells).toContain('0');
+    expect(nullCells).toContain('—');
+    expect(nullCells).not.toContain('0');
+  });
+
+  it('shows — for a missing endpoint average and 0 for a measured zero', async () => {
+    renderWithProviders(<AiMetrics />);
+    fireEvent.click(await screen.findByRole('button', { name: '业务对比' }));
+    const zeroRow = (await screen.findByText('课后回访（逐段生成）')).closest('tr') as HTMLElement;
+    const nullRow = screen.getByText('课后回访（整篇生成）').closest('tr') as HTMLElement;
+    const zeroCells = Array.from(zeroRow.querySelectorAll('td')).map((td) => td.textContent);
+    const nullCells = Array.from(nullRow.querySelectorAll('td')).map((td) => td.textContent);
+    expect(zeroCells).toContain('0');
+    expect(nullCells).toContain('—');
+  });
+});

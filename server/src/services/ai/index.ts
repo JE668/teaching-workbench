@@ -97,7 +97,7 @@ export {
 export { countWords, imageToBase64DataUrl, correctionText, MIN_WORDS, MAX_WORDS } from './utils.js';
 
 export { getSharedClient, getClient } from './client.js';
-export { recordAiMetrics } from '../aiMetrics.js';
+export { recordAiMetrics, createUsageSink, pickUsage, type AiUsageSink, type AiStreamUsage } from '../aiMetrics.js';
 
 // ============ 知识图谱 ============
 export {

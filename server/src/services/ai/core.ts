@@ -9,7 +9,8 @@ import { withUserAiSlot } from './gate.js';
 import { startStreamWatchdog } from './streamWatchdog.js';
 import { buildRequest } from './promptBuilder.js';
 import { getClient, getAiConfig } from './client.js';
-import { recordAiMetrics } from '../aiMetrics.js';
+import { recordAiMetrics, type AiStreamUsage } from '../aiMetrics.js';
+import { createChatCompletion } from './streamOptions.js';
 import { countWords } from './utils.js';
 import { parseStructuredOutput, structuredToText } from './prompt.js';
 import type { FollowUpGenerateParams } from './prompt.js';
@@ -34,7 +35,10 @@ export async function generateOnce(
     let response;
     try {
       // structured=false：走 buildPrompt 按老师勾选的板块逐段生成纯文本，不强制 5 字段 JSON
-      response = await ai.chat.completions.create(await buildRequest(config, userId, params, correction, false, false));
+      response = await createChatCompletion(
+        (body) => ai.chat.completions.create(body),
+        await buildRequest(config, userId, params, correction, false, false),
+      );
       const content = (response.choices[0].message.content || '').trim();
       const structured = parseStructuredOutput(content);
       const text = structured ? structuredToText(structured) : content;
@@ -88,12 +92,14 @@ export async function* streamOnce(
   // 合并内外信号：任一触发即中止。Node 20+ 支持 AbortSignal.any。
   const mergedSignal = externalSignal ? AbortSignal.any([watchdog.signal, externalSignal]) : watchdog.signal;
   try {
-    const stream = (await ai.chat.completions.create(
+    const stream = (await createChatCompletion(
+      (body) => ai.chat.completions.create(body, { signal: mergedSignal }),
       await buildRequest(config, userId, params, correction, true, false),
-      { signal: mergedSignal },
     )) as unknown as AsyncIterable<any>;
+    let usage: AiStreamUsage | null = null;
     for await (const chunk of stream) {
       watchdog.kick();
+      if (chunk && chunk.usage) usage = chunk.usage as AiStreamUsage;
       const delta =
         chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta ? chunk.choices[0].delta.content : null;
       if (delta) {
@@ -107,6 +113,9 @@ export async function* streamOnce(
       provider: config.provider,
       model: config.model,
       endpoint,
+      promptTokens: usage?.prompt_tokens,
+      completionTokens: usage?.completion_tokens,
+      totalTokens: usage?.total_tokens,
       latencyMs: Date.now() - start,
       status: 'success',
       wordCount: countWords(fullContent),

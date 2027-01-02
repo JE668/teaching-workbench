@@ -240,7 +240,8 @@ router.get('/endpoints', (req: AuthenticatedRequest, res) => {
       totalTokens: r.total_tokens,
       promptTokens: r.prompt_tokens,
       completionTokens: r.completion_tokens,
-      avgWordCount: r.avg_word_count ? Math.round(r.avg_word_count) : 0,
+      // 0 与「没有字数记录」语义不同：前者是真实零字，后者展示「—」
+      avgWordCount: r.avg_word_count === null ? null : Math.round(r.avg_word_count),
       lastCall: r.last_call,
     }));
 

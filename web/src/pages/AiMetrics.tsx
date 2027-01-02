@@ -24,7 +24,7 @@ interface AiMetricsSummary {
   total_tokens: number;
   prompt_tokens: number;
   completion_tokens: number;
-  avg_word_count: number;
+  avg_word_count: number | null;
   last_call: string;
   successRate: number;
   errorRate: number;
@@ -49,7 +49,7 @@ interface EndpointStats {
   totalTokens: number;
   promptTokens: number;
   completionTokens: number;
-  avgWordCount: number;
+  avgWordCount: number | null;
   lastCall: string;
 }
 
@@ -258,7 +258,7 @@ function EndpointRow({
         </div>
       </td>
       <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
-        <span>{endpoint.avgWordCount || '—'}</span>
+        <span>{endpoint.avgWordCount == null ? '—' : endpoint.avgWordCount}</span>
       </td>
     </tr>
   );
@@ -548,7 +548,7 @@ export default function AiMetrics() {
                       {fmtNum(r.total_tokens)}
                     </td>
                     <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">
-                      {r.avg_word_count ? Math.round(r.avg_word_count) : '—'}
+                      {r.avg_word_count == null ? '—' : Math.round(r.avg_word_count)}
                     </td>
                     <td className="px-3 py-2 text-right text-xs text-slate-500 dark:text-slate-400">
                       {r.last_call.slice(0, 16)}

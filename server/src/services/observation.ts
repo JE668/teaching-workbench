@@ -8,7 +8,8 @@ import {
   AI_QUEUE_TIMEOUT_MS,
   countWords,
 } from './ai/index.js';
-import { recordAiMetrics } from './aiMetrics.js';
+import { recordAiMetrics, pickUsage, createUsageSink, type AiUsageSink } from './aiMetrics.js';
+import { STREAM_USAGE_OPTIONS, createChatCompletion, supportsStreamUsage } from './ai/streamOptions.js';
 import { getAiConfig } from '../config/settings.js';
 import { OVERALL_GRADE_LABELS } from '../utils/mappers.js';
 import { log } from '../utils/logger.js';
@@ -309,7 +310,7 @@ export function parseSuggestedGrade(report: string): 'excellent' | 'good' | 'pas
   return map[m[1]] ?? null;
 }
 
-type ObservationGenerator = (userId: number, p: ObservationReportParams) => Promise<string>;
+type ObservationGenerator = (userId: number, p: ObservationReportParams, usageSink?: AiUsageSink) => Promise<string>;
 let generatorImpl: ObservationGenerator = generateObservationReport;
 
 /** 供测试替换生成实现，避免真实 API 请求 */
@@ -324,12 +325,17 @@ export async function runObservationGeneration(userId: number, p: ObservationRep
   const config = getAiConfig(userId);
   const startedAt = Date.now();
   try {
-    const report = await generatorImpl(userId, p);
+    const usageSink = createUsageSink();
+    const report = await generatorImpl(userId, p, usageSink);
+    const usage = usageSink.usage;
     await recordAiMetrics({
       userId,
       provider: config.provider,
       model: config.model,
       endpoint: 'observation_once',
+      promptTokens: usage?.prompt_tokens,
+      completionTokens: usage?.completion_tokens,
+      totalTokens: usage?.total_tokens,
       latencyMs: Date.now() - startedAt,
       status: 'success',
       wordCount: countWords(report),
@@ -350,7 +356,11 @@ export async function runObservationGeneration(userId: number, p: ObservationRep
 }
 
 /** 单次真实生成（不落库、不含字数重试——评课报告比回访长，不设字数窗口） */
-export async function generateObservationReport(userId: number, p: ObservationReportParams): Promise<string> {
+export async function generateObservationReport(
+  userId: number,
+  p: ObservationReportParams,
+  usageSink?: AiUsageSink,
+): Promise<string> {
   return withUserAiSlot(userId, async () => {
     const ai = getSharedClient(userId);
     const config = getAiConfig(userId);
@@ -367,7 +377,9 @@ export async function generateObservationReport(userId: number, p: ObservationRe
       temperature: 0.5,
       reasoning_effort: config.reasoningEffort,
     };
-    const res = await ai.chat.completions.create(body);
+    const res = await createChatCompletion((reqBody) => ai.chat.completions.create(reqBody), body);
+    const usage = pickUsage(res);
+    if (usage && usageSink) usageSink.usage = usage;
     const text = (res.choices[0]?.message?.content || '').trim();
     if (!text) {
       log.warn({}, '评课生成为空');
@@ -378,7 +390,11 @@ export async function generateObservationReport(userId: number, p: ObservationRe
 }
 
 /** 流式生成：逐块产出评课文本增量（SSE 用），不含字数窗口 */
-export async function* streamObservationGeneration(userId: number, p: ObservationReportParams): AsyncGenerator<string> {
+export async function* streamObservationGeneration(
+  userId: number,
+  p: ObservationReportParams,
+  usageSink?: AiUsageSink,
+): AsyncGenerator<string> {
   // 占位直到流读完：一次评课生成可持续几十秒
   await acquireAiSlot('interactive', AI_QUEUE_TIMEOUT_MS, userId);
   // 空闲看门狗：上游中途挂住（不发 chunk 也不关连接）时 for await 会永久挂起、
@@ -402,11 +418,15 @@ export async function* streamObservationGeneration(userId: number, p: Observatio
       reasoning_effort: config.reasoningEffort,
       stream: true,
     };
-    const stream = (await ai.chat.completions.create(body, {
-      signal: watchdog.signal,
-    })) as unknown as AsyncIterable<ChatStreamChunk>;
+    if (supportsStreamUsage(config.provider)) body.stream_options = STREAM_USAGE_OPTIONS;
+    const stream = (await createChatCompletion(
+      (reqBody) => ai.chat.completions.create(reqBody, { signal: watchdog.signal }),
+      body,
+    )) as unknown as AsyncIterable<ChatStreamChunk>;
     for await (const chunk of stream) {
       watchdog.kick();
+      const usage = pickUsage(chunk);
+      if (usage && usageSink) usageSink.usage = usage;
       const delta = chunk?.choices?.[0]?.delta?.content;
       if (delta) yield delta as string;
     }
@@ -417,7 +437,11 @@ export async function* streamObservationGeneration(userId: number, p: Observatio
 }
 
 /** 流式生成接缝（供测试替换，避免真实 API 请求） */
-type ObservationStreamer = (userId: number, p: ObservationReportParams) => AsyncGenerator<string>;
+type ObservationStreamer = (
+  userId: number,
+  p: ObservationReportParams,
+  usageSink?: AiUsageSink,
+) => AsyncGenerator<string>;
 let streamerImpl: ObservationStreamer = streamObservationGeneration;
 export function setObservationStreamer(fn: ObservationStreamer): void {
   streamerImpl = fn;
@@ -431,17 +455,22 @@ export async function* runObservationStream(userId: number, p: ObservationReport
   const startedAt = Date.now();
   let fullReport = '';
   let recorded = false;
+  const usageSink = createUsageSink();
   try {
-    for await (const delta of streamerImpl(userId, p)) {
+    for await (const delta of streamerImpl(userId, p, usageSink)) {
       fullReport += delta;
       yield delta;
     }
     recorded = true;
+    const usage = usageSink.usage;
     await recordAiMetrics({
       userId,
       provider: config.provider,
       model: config.model,
       endpoint: 'observation_stream',
+      promptTokens: usage?.prompt_tokens,
+      completionTokens: usage?.completion_tokens,
+      totalTokens: usage?.total_tokens,
       latencyMs: Date.now() - startedAt,
       status: 'success',
       wordCount: countWords(fullReport),

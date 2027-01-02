@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { db } from '../../config/database.js';
-import { getAiConfig, recordAiMetrics, runChatOnce } from './index.js';
+import { createUsageSink, getAiConfig, recordAiMetrics, runChatOnce } from './index.js';
 import { errMsg } from '../../utils/error.js';
 
 const text = (max = 2000) => z.string().trim().min(1).max(max);
@@ -575,14 +575,16 @@ export async function generateLessonPlan(userId: number, rawInput: LessonPlanner
   const config = getAiConfig(userId);
   const startedAt = Date.now();
   try {
+    const usageSink = createUsageSink();
     const raw = await runChatOnce(
       userId,
       [
         { role: 'system', content: '你是严谨的中文教研专家，只输出符合指定 Schema 的 JSON，不输出 Markdown。' },
         { role: 'user', content: buildLessonPlannerPrompt(context, input) },
       ],
-      { maxTokens: 6000, temperature: 0.25 },
+      { maxTokens: 6000, temperature: 0.25, usageSink },
     );
+    const usage = usageSink.usage;
     const parsed = parseLessonPlanResponse(raw, input);
     const plan = parsed || createFallbackLessonPlan(context, input);
     const latencyMs = Date.now() - startedAt;
@@ -591,6 +593,9 @@ export async function generateLessonPlan(userId: number, rawInput: LessonPlanner
       provider: config.provider,
       model: config.model,
       endpoint: 'lesson_planner_generate',
+      promptTokens: usage?.prompt_tokens,
+      completionTokens: usage?.completion_tokens,
+      totalTokens: usage?.total_tokens,
       latencyMs,
       status: parsed ? 'success' : 'error',
       ...(parsed ? {} : { errorMessage: 'invalid_or_noncompliant_model_output_fallback_used' }),

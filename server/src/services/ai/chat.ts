@@ -6,6 +6,8 @@ import { acquireAiSlot, releaseAiSlot, AI_QUEUE_TIMEOUT_MS, withUserAiSlot } fro
 import { startStreamWatchdog } from './streamWatchdog.js';
 import { buildChatRequest } from './promptBuilder.js';
 import { getSharedClient } from './client.js';
+import { createChatCompletion } from './streamOptions.js';
+import { pickUsage, type AiUsageSink } from '../aiMetrics.js';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -15,6 +17,8 @@ export interface ChatMessage {
 export interface ChatOptions {
   maxTokens?: number;
   temperature?: number;
+  /** 上游返回的 usage 会写到这里，供调用方记录指标（测试桩不写则保持空） */
+  usageSink?: AiUsageSink;
 }
 
 /** 通用单次调用（非流式）。进闸门，与回访的 generateOnce 同口径 */
@@ -25,7 +29,12 @@ export async function generateChatOnce(
 ): Promise<string> {
   return withUserAiSlot(userId, async () => {
     const client = getSharedClient(userId);
-    const response = await client.chat.completions.create(buildChatRequest(userId, messages, opts, false));
+    const response = await createChatCompletion(
+      (body) => client.chat.completions.create(body),
+      buildChatRequest(userId, messages, opts, false),
+    );
+    const usage = pickUsage(response);
+    if (usage && opts.usageSink) opts.usageSink.usage = usage;
     return (response.choices[0].message.content || '').trim();
   });
 }
@@ -43,11 +52,14 @@ export async function* streamChat(
   const mergedSignal = externalSignal ? AbortSignal.any([watchdog.signal, externalSignal]) : watchdog.signal;
   try {
     const client = getSharedClient(userId);
-    const stream = (await client.chat.completions.create(buildChatRequest(userId, messages, opts, true), {
-      signal: mergedSignal,
-    })) as unknown as AsyncIterable<any>;
+    const stream = (await createChatCompletion(
+      (body) => client.chat.completions.create(body, { signal: mergedSignal }),
+      buildChatRequest(userId, messages, opts, true),
+    )) as unknown as AsyncIterable<any>;
     for await (const chunk of stream) {
       watchdog.kick();
+      const usage = pickUsage(chunk);
+      if (usage && opts.usageSink) opts.usageSink.usage = usage;
       const delta =
         chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta ? chunk.choices[0].delta.content : null;
       if (delta) yield delta as string;

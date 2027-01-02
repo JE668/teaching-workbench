@@ -30,6 +30,38 @@ export interface AiMetricsRecord {
   wordRangeMax?: number;
 }
 
+/** 上游返回的 token 用量（OpenAI 兼容格式，字段可缺省） */
+export interface AiStreamUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+}
+
+/** 用量回传槽：流式/单次实现把上游 usage 写进来，由记录方读取 */
+export interface AiUsageSink {
+  usage?: AiStreamUsage | null;
+}
+
+export function createUsageSink(): AiUsageSink {
+  return {};
+}
+
+/**
+ * 从 OpenAI 兼容响应或流式 chunk 中提取 usage。
+ * 流式请求需带 stream_options.include_usage，usage 才出现在最后一个 chunk 里。
+ */
+export function pickUsage(source: unknown): AiStreamUsage | null {
+  if (!source || typeof source !== 'object') return null;
+  const usage = (source as { usage?: unknown }).usage;
+  if (!usage || typeof usage !== 'object') return null;
+  const raw = usage as Record<string, unknown>;
+  const out: AiStreamUsage = {};
+  if (typeof raw.prompt_tokens === 'number') out.prompt_tokens = raw.prompt_tokens;
+  if (typeof raw.completion_tokens === 'number') out.completion_tokens = raw.completion_tokens;
+  if (typeof raw.total_tokens === 'number') out.total_tokens = raw.total_tokens;
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 /**
  * 记录 AI 调用指标。
  * 失败不抛出异常，仅记录日志，避免影响主业务流程。

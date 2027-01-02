@@ -8,6 +8,7 @@ import { FollowUpGenerateParams } from './prompt.js';
 import { getOcrText } from '../ocr.js';
 import { imageToBase64DataUrl } from './utils.js';
 import { log } from '../../utils/logger.js';
+import { STREAM_USAGE_OPTIONS, supportsStreamUsage } from './streamOptions.js';
 
 /** 组装 user 消息内容块：提示词 + 图片（Base64 Data URL） + OCR 文本 */
 export async function buildUserContent(
@@ -92,7 +93,11 @@ export async function buildRequest(
     temperature: 0.7,
     reasoning_effort: config.reasoningEffort,
   };
-  if (stream) body.stream = true;
+  if (stream) {
+    body.stream = true;
+    // 让上游在最后一个 chunk 里带上 usage，看板才能统计流式调用的 token
+    if (supportsStreamUsage(config.provider)) body.stream_options = STREAM_USAGE_OPTIONS;
+  }
   if (structured) body.response_format = STRUCTURED_RESPONSE_FORMAT;
   return body;
 }
@@ -109,6 +114,7 @@ export function buildChatRequest(userId: number, messages: any[], opts: any, str
     max_tokens: opts.maxTokens ?? 1600,
     temperature: opts.temperature ?? 0.7,
     stream,
+    ...(stream && supportsStreamUsage(config.provider) ? { stream_options: STREAM_USAGE_OPTIONS } : {}),
   };
   // gemini-proxy (Google OpenAI 兼容层) 不支持 reasoning_effort 字段
   if (config.provider !== 'gemini-proxy') {

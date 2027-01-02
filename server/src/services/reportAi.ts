@@ -8,7 +8,7 @@ import {
   planWordRange,
 } from '../shared/reportTemplate.js';
 import { COMMON_RULES } from '../shared/promptTemplates.js';
-import { recordAiMetrics } from './aiMetrics.js';
+import { recordAiMetrics, createUsageSink } from './aiMetrics.js';
 import type { StudentProfilePromptData } from './ai/studentProfileContext.js';
 import { formatStudentProfileForPrompt } from './ai/studentProfileContext.js';
 import { errMsg } from '../utils/error.js';
@@ -434,17 +434,27 @@ export async function* streamReportAi(
   const start = Date.now();
   let fullContent = '';
   let recorded = false;
+  const usageSink = createUsageSink();
   try {
-    for await (const delta of runChatStream(userId, buildReportAiMessages(p), optionsFor(p.field), externalSignal)) {
+    for await (const delta of runChatStream(
+      userId,
+      buildReportAiMessages(p),
+      { ...optionsFor(p.field), usageSink },
+      externalSignal,
+    )) {
       fullContent += delta;
       yield delta;
     }
     recorded = true;
+    const usage = usageSink.usage;
     await recordAiMetrics({
       userId,
       provider: config.provider,
       model: config.model,
       endpoint,
+      promptTokens: usage?.prompt_tokens,
+      completionTokens: usage?.completion_tokens,
+      totalTokens: usage?.total_tokens,
       latencyMs: Date.now() - start,
       status: 'success',
       wordCount: countWords(fullContent),
@@ -471,13 +481,21 @@ export async function generateReportAiOnce(userId: number, p: ReportAiParams, co
   const { getAiConfig, countWords } = await import('./ai/index.js');
   const config = getAiConfig(userId);
   const start = Date.now();
+  const usageSink = createUsageSink();
   try {
-    const content = await runChatOnce(userId, buildReportAiMessages(p, correction), optionsFor(p.field));
+    const content = await runChatOnce(userId, buildReportAiMessages(p, correction), {
+      ...optionsFor(p.field),
+      usageSink,
+    });
+    const usage = usageSink.usage;
     await recordAiMetrics({
       userId,
       provider: config.provider,
       model: config.model,
       endpoint,
+      promptTokens: usage?.prompt_tokens,
+      completionTokens: usage?.completion_tokens,
+      totalTokens: usage?.total_tokens,
       latencyMs: Date.now() - start,
       status: 'success',
       wordCount: countWords(content),
