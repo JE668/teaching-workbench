@@ -138,17 +138,26 @@ export function normalizeBossStudentRow(
   const status = cleanText(raw.status) ?? '';
   const oneOnOneStatus = cleanText(raw.oneOnOneStatus);
   const oneOnOneLabel = cleanText(raw.oneOnOneStatusName);
+  const oneToManyStatus = cleanText(raw.oneOnManyStatus);
+  const oneToManyLabel = cleanText(raw.oneOnManyStatusName);
   const oooHour = num(raw.oneOnOneRemainingHour) ?? num(account.oneOnOneRemainingHour) ?? 0;
   const otmHour = num(account.otmRemainingHour) ?? num(raw.otmRemainingHour) ?? 0;
   const miniHour = num(raw.miniRemainingHour) ?? num(account.miniRemainingHour) ?? 0;
-  const personalized =
+  const activeStatus = isBossStudentActiveStatus(status);
+  const oneOnOneActive =
     (oneOnOneStatus === 'CLASSING' ||
       oneOnOneStatus === 'NEW' ||
       oneOnOneLabel === '上课中' ||
       oneOnOneLabel === '新签') &&
-    isBossStudentActiveStatus(status)
-      ? true
-      : oooHour > 0 || otmHour > 0;
+    activeStatus;
+  const oneToManyActive =
+    ((oneToManyStatus === 'CLASSING' ||
+      oneToManyStatus === 'NEW' ||
+      oneToManyLabel === '上课中' ||
+      oneToManyLabel === '新签') &&
+      activeStatus) ||
+    otmHour > 0;
+  const personalized = oneOnOneActive || oooHour > 0 || oneToManyActive;
   const classActive = miniClassIds.has(studentId) || miniHour > 0;
   return {
     studentId,

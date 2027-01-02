@@ -460,6 +460,8 @@ export function getSchoolDistribution(
     const sid = clean(row.studentId);
     if (!sid || merged.has(sid)) continue;
     const products = new Set(productByStudent.get(sid) ?? []);
+    // BI 科目状态快照没有该学生时，按 BOSS 剩余课时兜底区分 1对1 / 1对多
+    if (products.size === 0 && (row.otmRemainingHour ?? 0) > 0) products.add('1对多');
     const personalized = row.personalized || products.size > 0;
     merged.set(sid, {
       id: sid,
