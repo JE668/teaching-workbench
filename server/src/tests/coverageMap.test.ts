@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getDataCoverageMap } from '../operations/coverageMap.js';
+import { CALENDAR_SPECS, getDataCoverageMap } from '../operations/coverageMap.js';
 
 initRenewalDb();
 const NOW = new Date('2026-12-24T09:00:00+08:00');
@@ -200,4 +200,36 @@ test('覆盖地图：月度课时消耗按报告归属账号统计，SQL 列名�
   assert.equal(cells.get('2026-12')?.rows, 1);
   assert.equal(cells.get('2026-10')?.rows, 0);
   assert.equal(cells.get('2026-11')?.latestAt, '2026-11-30T10:00:00Z');
+});
+
+test('覆盖地图：每个日历数据集的 SQL 都能执行且返回 period/n/latest_at', () => {
+  for (const spec of CALENDAR_SPECS) {
+    assert.ok(spec.sql.includes('?'), spec.key + ' 应带账号参数占位符');
+    const rows = renewalDb.prepare(spec.sql).all(OWNER) as Array<Record<string, unknown>>;
+    for (const row of rows) {
+      assert.ok('period' in row, spec.key + ' 缺 period 列');
+      assert.ok('n' in row, spec.key + ' 缺 n 列');
+      assert.ok('latest_at' in row, spec.key + ' 缺 latest_at 列');
+    }
+  }
+});
+
+test('覆盖地图：SQL 报错不会静默吞掉，会写进说明', () => {
+  // 模拟列名歧义（真实 bug 类型）：JOIN 后未限定 stat_month。
+  renewalDb.exec(
+    'CREATE TEMP VIEW cov_ambiguous AS SELECT stat_month AS period, COUNT(*) AS n, MAX(uploaded_at) AS latest_at FROM renewal_report a JOIN renewal_report b ON a.id = b.id GROUP BY stat_month',
+  );
+  const spec = CALENDAR_SPECS.find((item) => item.key === 'ops_target');
+  assert.ok(spec, '缺少 ops_target 数据集');
+  const original = spec.sql;
+  try {
+    spec.sql = 'SELECT period, n, latest_at FROM cov_ambiguous';
+    const map = getDataCoverageMap(OWNER, NOW);
+    assert.ok(
+      map.notes.some((note) => note.includes('读取失败') && note.includes(spec.label)),
+      '读取失败应出现在说明里，而不是显示成没有记录',
+    );
+  } finally {
+    spec.sql = original;
+  }
 });

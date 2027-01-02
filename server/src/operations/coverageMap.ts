@@ -1,4 +1,5 @@
 import { renewalDb } from '../renewal/db.js';
+import { log } from '../utils/logger.js';
 import { addIsoDays, beijingIsoToday } from './personalAttendance.js';
 
 /** 关键经营数据的本地覆盖地图：按月/周/日展开最近观察窗口，只陈述库内有无记录，不推断业务为零。 */
@@ -69,7 +70,7 @@ interface Bucket {
   rows: number;
   latestAt: string | null;
 }
-interface CalendarSpec {
+export interface CalendarSpec {
   key: string;
   label: string;
   domain: string;
@@ -141,7 +142,7 @@ function hasTable(name: string): boolean {
     return false;
   }
 }
-function readBuckets(spec: CalendarSpec, ownerId: number, today: string): Map<string, Bucket> {
+function readBuckets(spec: CalendarSpec, ownerId: number, today: string, failed?: string[]): Map<string, Bucket> {
   const out = new Map<string, Bucket>();
   // 防止扩展描述符或旧库缺表时抛出；读取失败按「没有记录」展示，不伪造数据。
   try {
@@ -171,13 +172,18 @@ function readBuckets(spec: CalendarSpec, ownerId: number, today: string): Map<st
         if (latestAt && (!prev.latestAt || latestAt > prev.latestAt)) prev.latestAt = latestAt;
       }
     }
-  } catch {
-    /* 缺表或未迁移时保持空缺 */
+  } catch (err) {
+    // 缺表（旧库未迁移）是预期情况，保持空缺；其余 SQL 错误必须留痕，避免像列名歧义那样被静默吞成「没有记录」。
+    const message = err instanceof Error ? err.message : String(err);
+    if (!/no such table/i.test(message)) {
+      log.warn({ dataset: spec.key, err: message }, '覆盖地图数据集读取失败，按空缺展示');
+      failed?.push(spec.label);
+    }
   }
   return out;
 }
 
-const CALENDAR_SPECS: CalendarSpec[] = [
+export const CALENDAR_SPECS: CalendarSpec[] = [
   // 所有数据集（含 BI / BOSS / 教学平台同步表）都按当前账号归属过滤。
   {
     key: 'subject_detail',
@@ -391,8 +397,12 @@ function snapshot(
   };
   try {
     value = query();
-  } catch {
-    /* 缺表或未迁移按无快照展示 */
+  } catch (err) {
+    // 缺表或未迁移按无快照展示；其余错误记日志，避免静默吞掉。
+    const message = err instanceof Error ? err.message : String(err);
+    if (!/no such table/i.test(message)) {
+      log.warn({ dataset: key, err: message }, '覆盖地图快照读取失败，按空缺展示');
+    }
   }
   return { key, label, domain, source, scope, description, ...value };
 }
@@ -444,10 +454,11 @@ export function getDataCoverageMap(ownerId: number, now: Date = new Date()): Dat
       items: [],
     },
   ];
+  const failed: string[] = [];
   for (const spec of CALENDAR_SPECS) {
     const section = sections.find((item) => item.cadence === spec.cadence)!;
     const buckets =
-      Number.isInteger(ownerId) && ownerId > 0 ? readBuckets(spec, ownerId, today) : new Map<string, Bucket>();
+      Number.isInteger(ownerId) && ownerId > 0 ? readBuckets(spec, ownerId, today, failed) : new Map<string, Bucket>();
     const cells: CoverageCell[] = section.periods.map((period) => {
       const bucket = buckets.get(period.period);
       const rows = bucket?.rows ?? 0;
@@ -591,6 +602,7 @@ export function getDataCoverageMap(ownerId: number, now: Date = new Date()): Dat
         DAYS +
         ' 天，都包含尚未结束的本期。本期行数少不等于中断；窗口之外不判定为缺失。',
       '所有表都只汇总当前账号归属的数据。快照仅展示最近一次观测，不把历史观测缺口当作待回填周期。',
+      ...(failed.length > 0 ? ['以下数据集读取失败，暂按空缺展示：' + failed.join('、') + '。'] : []),
     ],
   };
 }
