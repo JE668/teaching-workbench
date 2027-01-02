@@ -68,6 +68,11 @@ function healthTone(ok: boolean): string {
     : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200';
 }
 
+function currentMonth(): string {
+  const now = new Date();
+  return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
+}
+
 function HealthPanel() {
   const [status, setStatus] = useState<DataHubStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -113,6 +118,7 @@ function HealthPanel() {
   const readyItems = (inventory?.items ?? []).filter((item) => item.state === 'ok').length;
   const metricsOk = readiness ? readiness.metrics.filter((metric) => metric.syncStatus === 'succeeded').length : 0;
   const boardsOk = readiness ? readiness.boards.filter((board) => board.state === 'ready').length : 0;
+  const boardsNotReady = readiness ? readiness.boards.length - boardsOk : 0;
   const lastRun = syncCenter?.runs?.[0];
 
   const cards: Array<{ label: string; value: string; note: string; ok: boolean }> = [
@@ -131,7 +137,7 @@ function HealthPanel() {
     {
       label: '看板就绪',
       value: readiness ? `${boardsOk}/${readiness.boards.length}` : '—',
-      note: readiness ? `就绪 ${boardsOk} 项` : '暂无就绪度数据',
+      note: readiness ? (boardsNotReady > 0 ? `${boardsNotReady} 个看板有缺口` : '全部就绪') : '暂无就绪度数据',
       ok: readiness ? boardsOk === readiness.boards.length : true,
     },
     {
@@ -154,6 +160,11 @@ function HealthPanel() {
 
   return (
     <div className="space-y-4">
+      {readiness && readiness.month === currentMonth() && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
+          所选月份是当前月（{readiness.month}）：月报类指标通常要到月中下旬才出数，月初 0 行属正常，稍后自动同步即可。
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
           <div
