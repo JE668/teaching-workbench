@@ -710,7 +710,7 @@ export function getSchoolDistribution(
       status: statusRows.length > 0,
       boss: perfRows.length > 0,
       bossStudent: bossStudents.length > 0,
-      miniClass: false,
+      miniClass: bossStudents.some((row) => row.classActive),
     },
   };
 }
