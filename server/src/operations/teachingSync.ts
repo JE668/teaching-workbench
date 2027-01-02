@@ -431,8 +431,13 @@ export async function runTeachingSync(month: string, tokenInput?: string, ownerI
           rows: facts.rows,
         });
       if (rows.length === 0) {
-        writeSyncRow(handle, month, 'empty', 0, '这个月教学平台没有数据', ownerId);
-        results.push({ ...facts, status: 'empty', message: '这个月教学平台没有数据' });
+        // 当前月（月初）教学平台通常还没出数；历史月 0 行才可能是口径或筛选问题。
+        const emptyMessage =
+          month === new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 7)
+            ? '这个月教学平台还没有数据（月初通常还没出数，稍后自动同步即可）'
+            : '这个月教学平台没有数据';
+        writeSyncRow(handle, month, 'empty', 0, emptyMessage, ownerId);
+        results.push({ ...facts, status: 'empty', message: emptyMessage });
         continue;
       }
       // 原始全量行与批次一起归档，3S 看板以后可离线按周筛选、按科组/老师下钻。

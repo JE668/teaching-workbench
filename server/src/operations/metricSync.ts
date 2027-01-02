@@ -791,6 +791,9 @@ export async function syncMetricReport(
 
   if (done.length === 0) notes.push('一个月份都没取到');
   const missing = columns.filter((column) => !(column.prop in columnsUsed)).map((column) => column.label);
+  // 0 行分两种：月初（所选月就是当前月，上游月报还没出数）与历史月（口径/筛选可能不对）。
+  const currentMonth = today.slice(0, 7);
+  const isCurrentMonth = done.length > 0 && done.every((m) => m === currentMonth);
   const result: MetricSyncResult = {
     code,
     title: def.title,
@@ -803,7 +806,9 @@ export async function syncMetricReport(
     missing,
     message:
       (rowCount === 0
-        ? code + '：BI 这个月返回 0 行（筛选条件可能对不上这张报表）'
+        ? isCurrentMonth
+          ? code + '：' + done[0] + ' 是当前月，BI 月报还没出数（月初属正常，稍后自动同步即可）'
+          : code + '：BI 这个月返回 0 行（筛选条件可能对不上这张报表）'
         : '拿到 ' +
           rowCount +
           ' 行 / ' +

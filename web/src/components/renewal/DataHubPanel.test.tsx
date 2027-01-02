@@ -352,4 +352,39 @@ describe('DataHubPanel', () => {
     const asset = await screen.findByTitle('逐节考勤快照 2026-12-23；已扣费 959 行');
     expect(asset).toHaveTextContent('✓ 教学课次（逐节考勤） · 1,312 行 · 快照 2026-12-23');
   });
+
+  it('当前月就绪面板提示月初未出数，非就绪资产直接显示原因', async () => {
+    const now = new Date();
+    const month = String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    fetchStatus.mockResolvedValue(
+      status({
+        readiness: {
+          month,
+          generatedAt: now.toISOString(),
+          metrics: [],
+          boards: [
+            {
+              id: 'study',
+              label: '月度指标',
+              state: 'partial',
+              missing: [],
+              required: [
+                {
+                  key: 'cashflowOrgViewMon',
+                  label: '现金流（运营视窗·月）',
+                  source: 'BI',
+                  status: 'missing',
+                  rows: 0,
+                  message: '该月无数据',
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    renderWithProviders(<DataHubPanel />);
+    expect(await screen.findByTestId('readiness-current-month-hint')).toHaveTextContent('所选月份是当前月：月报类指标');
+    expect(screen.getByText(/该月无数据/)).toBeInTheDocument();
+  });
 });

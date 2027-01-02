@@ -348,6 +348,15 @@ export default function DataHubPanel({ onChanged }: Props) {
               <p className="mb-2 text-[11px] text-slate-500">
                 按当前账号、所选月份核对该看板依赖的明细或指标事实；历史同步成功不等于本月有数。
               </p>
+              {status.readiness.month === currentMonth() && (
+                <p
+                  className="mb-2 rounded-lg bg-amber-50 px-2 py-1.5 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                  data-testid="readiness-current-month-hint"
+                >
+                  所选月份是当前月：月报类指标（现金流 / 饱和度 / 续结比 / 个性化辅导科次 /
+                  辅导计划等）通常要到月中下旬才出数，现在 0 行属正常，稍后同步即可。
+                </p>
+              )}
               <div className="space-y-2">
                 {status.readiness.boards.map((item) => (
                   <div key={item.id} className="rounded-xl border border-neutral-200 p-3 dark:border-slate-700/60">
@@ -400,6 +409,9 @@ export default function DataHubPanel({ onChanged }: Props) {
                               {' · 快照 '}
                               {asset.snapshotDate}
                             </span>
+                          )}
+                          {asset.status !== 'ok' && asset.message && (
+                            <span className="text-slate-400">（{asset.message}）</span>
                           )}
                         </span>
                       ))}

@@ -160,6 +160,30 @@ test('BI 授权过期：状态记 auth_expired，不写事实', async () => {
   assert.equal(count.n, 0);
 });
 
+test('0 行分两种：当前月是月初未出数，历史月才提示口径可能不对', async () => {
+  const reader: MetricReader = {
+    orgId: 'ORG_DEMO',
+    struct: async () => COLUMNS,
+    rows: async () => [],
+  };
+  const current = await syncMetricReport('rptXhIncomeCampusMon', reader, {
+    months: ['2026-12'],
+    reportId: ownedReport(),
+    today: '2026-12-03',
+  });
+  assert.equal(current.status, 'empty');
+  assert.match(current.message, /2026-12 是当前月，BI 月报还没出数/);
+  assert.doesNotMatch(current.message, /筛选条件可能对不上/);
+
+  const history = await syncMetricReport('rptXhIncomeCampusMon', reader, {
+    months: ['2026-10'],
+    reportId: ownedReport(),
+    today: '2026-12-03',
+  });
+  assert.equal(history.status, 'empty');
+  assert.match(history.message, /BI 这个月返回 0 行（筛选条件可能对不上这张报表）/);
+});
+
 test('看板按 3S 分组组装，没同步过的报表给 pending 而不是一排 0', () => {
   const owner = 7333;
   const reportId = ownedReport(owner);

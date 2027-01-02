@@ -176,6 +176,31 @@ test('3S 同步：四块落库，率按百分比存，board 里能读到分子�
   assert.equal(prepare?.rate, 50);
 });
 
+test('教学平台当前月 0 行提示月初未出数，历史月 0 行不提示', async () => {
+  const emptyFetch = (async () =>
+    new Response(JSON.stringify({ code: 200, data: { criteria: { totalPage: 1, result: [] } } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+  const currentMonth = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 7);
+
+  globalThis.fetch = emptyFetch;
+  await runTeachingSync(currentMonth, 'test-token-123456');
+  const current = renewalDb
+    .prepare("SELECT status, message FROM renewal_metric_sync WHERE report_code = 'teaching.feedback'")
+    .get() as { status: string; message: string };
+  assert.equal(current.status, 'empty');
+  assert.match(current.message, /月初通常还没出数/);
+
+  globalThis.fetch = emptyFetch;
+  await runTeachingSync('2026-10', 'test-token-123456');
+  const history = renewalDb
+    .prepare("SELECT status, message FROM renewal_metric_sync WHERE report_code = 'teaching.feedback'")
+    .get() as { status: string; message: string };
+  assert.equal(history.status, 'empty');
+  assert.doesNotMatch(history.message, /月初通常还没出数/);
+});
+
 test('教学平台回 10000010 时判成登录态失效，并把原因写进 sync 表', async () => {
   renewalDb.prepare("DELETE FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'").run();
   globalThis.fetch = (async () =>
