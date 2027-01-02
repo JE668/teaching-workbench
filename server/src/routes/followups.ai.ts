@@ -7,15 +7,14 @@ import {
   retryGeneration,
   describeAiError,
   countWords,
+  isWordCountOk,
   followUpWordRangeForParams,
   type FollowUpGenerateParams,
   type FollowUpHistoryItem,
-  structuredToText,
   extractMultimodalObservations,
   multimodalObservationsToText,
 } from '../services/ai/index.js';
-import { parseStructuredOutput } from '../services/ai/prompt.js';
-import { correctionText } from '../services/ai/utils.js';
+import { correctionText, MIN_WORDS, MAX_WORDS } from '../services/ai/utils.js';
 import {
   normalizeCourseType,
   normalizeSessionCount,
@@ -43,6 +42,13 @@ import { errMsg, errName } from '../utils/error.js';
  *  - POST /generate/stream     SSE 流式
  */
 const router = Router();
+
+/** 距离字数区间的距离，用于两版都不达标时择优 */
+function wordsDistance(n: number, range: { min: number; max: number } = { min: MIN_WORDS, max: MAX_WORDS }): number {
+  if (n < range.min) return range.min - n;
+  if (n > range.max) return n - range.max;
+  return 0;
+}
 
 /** 单次 AI 请求最多带的课堂照片数。再多只会把请求体撑到数 MB，生成反而更慢 */
 const MAX_AI_IMAGES = 4;
@@ -134,9 +140,29 @@ router.post(
 
     try {
       const params = buildGenerateParams(req.userId!, req.body);
-      const { structured, text, wordCount } = await runFollowUpGeneration(req.userId!, params);
+      const first = await runFollowUpGeneration(req.userId!, params);
+      let text = first.text.trim();
+      let wordCount = countWords(text);
+      // 首轮字数不达标时带纠偏指令重试一次，两版都不达标取更接近区间的那版
+      const wordRange = followUpWordRangeForParams(params);
+      if (!isWordCountOk(wordCount, wordRange.min, wordRange.max)) {
+        try {
+          const retryResult = await retryGeneration(req.userId!, params, correctionText(wordCount, wordRange));
+          const retryText = retryResult.text.trim();
+          const retryWords = countWords(retryText);
+          if (
+            isWordCountOk(retryWords, wordRange.min, wordRange.max) ||
+            wordsDistance(retryWords, wordRange) < wordsDistance(wordCount, wordRange)
+          ) {
+            text = retryText;
+            wordCount = retryWords;
+          }
+        } catch (retryError: unknown) {
+          log.warn({ err: errMsg(retryError) }, 'AI 非流式字数重试失败，保留首轮结果');
+        }
+      }
 
-      res.json({ structured, content: text, wordCount });
+      res.json({ structured: null, content: text, wordCount });
     } catch (error: unknown) {
       const { httpStatus, message } = describeAiError(error);
       log.error({ httpStatus, error: message }, 'AI 生成失败');
@@ -148,7 +174,8 @@ router.post(
 /**
  * AI 生成（SSE 流式）。
  * 事件：delta -> regenerating? -> done | error
- * 首轮流式输出，若字数不达标则自动重试一次并以最终版本收尾。
+ * 首轮流式输出，若字数不达标则带纠偏指令自动重试一次并以最终版本收尾。
+ * 生成内容为按老师勾选板块逐段展开的纯文本（不再强制 5 字段 JSON）。
  */
 // 包装 asyncHandler：buildGenerateParams 若抛错会变 unhandledRejection；
 // SSE headers 已发出时 asyncHandler 会走 res.destroy() 兜底。
@@ -215,7 +242,7 @@ router.post(
       let full = '';
       let phase = 'generating';
       let seq = 0;
-      send('phase', { phase, message: '开始生成结构化回访内容...' }, { id: 'phase-generating' });
+      send('phase', { phase, message: '开始生成回访内容...' }, { id: 'phase-generating' });
 
       for await (const delta of runStreamGeneration(req.userId!, params, abort.signal)) {
         full += delta;
@@ -226,31 +253,39 @@ router.post(
       }
 
       phase = 'checking';
-      send('phase', { phase, message: '检查结构化输出...' }, { id: 'phase-checking' });
+      send('phase', { phase, message: '检查字数是否达标...' }, { id: 'phase-checking' });
 
-      let structured = parseStructuredOutput(full.trim());
-      if (!structured) {
-        log.warn({ content: full.slice(0, 200) }, '结构化输出解析失败，回退纯文本');
+      let text = full.trim();
+      let wordCount = countWords(text);
+      let regenerated = false;
+      const wordRange = followUpWordRangeForParams(params);
+      if (!isWordCountOk(wordCount, wordRange.min, wordRange.max)) {
+        log.warn(
+          { content: text.slice(0, 200), wordCount, min: wordRange.min, max: wordRange.max },
+          '字数不达标，自动重试一次',
+        );
         phase = 'regenerating';
-        send('phase', { phase, message: '结构化解析失败，尝试重试...' }, { id: 'phase-regenerating' });
+        send('phase', { phase, message: '字数不达标，正在重新生成…' }, { id: 'phase-regenerating' });
+        send('regenerating', { wordCount, min: wordRange.min, max: wordRange.max });
         try {
-          const retryResult = await retryGeneration(
-            req.userId!,
-            params,
-            correctionText(full.trim().length, followUpWordRangeForParams(params)),
-          );
-          if (retryResult.structured) {
-            structured = retryResult.structured;
-            full = retryResult.text;
+          const retryResult = await retryGeneration(req.userId!, params, correctionText(wordCount, wordRange));
+          const retryText = retryResult.text.trim();
+          const retryWords = countWords(retryText);
+          if (
+            isWordCountOk(retryWords, wordRange.min, wordRange.max) ||
+            wordsDistance(retryWords, wordRange) < wordsDistance(wordCount, wordRange)
+          ) {
+            text = retryText;
+            wordCount = retryWords;
+            regenerated = true;
           }
         } catch (retryError: unknown) {
-          log.warn({ err: errMsg(retryError) }, '结构化重试失败');
+          log.warn({ err: errMsg(retryError) }, '字数重试失败，保留首轮结果');
         }
       }
 
-      const text = structured ? structuredToText(structured) : full.trim();
-      const wordCount = countWords(text);
-      const donePayload = { structured, content: text, wordCount };
+      // structured 恒为 null：生成已改为按勾选板块输出纯文本，保留字段只为兼容旧客户端
+      const donePayload = { structured: null, content: text, wordCount, regenerated };
 
       phase = 'done';
       send('phase', { phase, message: '生成完成' }, { id: 'phase-done' });

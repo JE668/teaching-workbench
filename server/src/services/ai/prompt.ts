@@ -3,6 +3,7 @@ import { MODULE_GUIDANCE } from '../../shared/promptTemplates.js';
 import { getSetting } from '../../config/settings.js';
 import type { StudentProfilePromptData } from './studentProfileContext.js';
 import { formatStudentProfileForPrompt } from './studentProfileContext.js';
+import { MIN_WORDS, MAX_WORDS, WORDS_PER_EXTRA_BLOCK_MIN, WORDS_PER_EXTRA_BLOCK_MAX } from './utils.js';
 
 // ========== 常量 ==========
 
@@ -49,17 +50,17 @@ export interface ModuleGuidance {
 // 复用 shared 中的 MODULE_GUIDANCE
 export { MODULE_GUIDANCE } from '../../shared/promptTemplates.js';
 
-/** 字数区间随板块数动态放宽：1 块 150-280，每多 1 块 min +30、max +50 */
+/** 字数区间随板块数动态放宽：1 块 140-200，每多 1 块 min +15、max +25（与前端 followUpWordRange 一致） */
 export function followUpWordRangeForParams(params: FollowUpGenerateParams): { min: number; max: number } {
   const mods = params.modules && params.modules.length > 0 ? params.modules : [params.module || 'class_content'];
   const blockCount = mods.length;
   return {
-    min: 150 + (blockCount - 1) * 30,
-    max: 280 + (blockCount - 1) * 50,
+    min: MIN_WORDS + (blockCount - 1) * WORDS_PER_EXTRA_BLOCK_MIN,
+    max: MAX_WORDS + (blockCount - 1) * WORDS_PER_EXTRA_BLOCK_MAX,
   };
 }
 
-export function isWordCountOk(n: number, min = 150, max = 280): boolean {
+export function isWordCountOk(n: number, min = MIN_WORDS, max = MAX_WORDS): boolean {
   return n >= min && n <= max;
 }
 
@@ -67,9 +68,12 @@ export function isWordCountOk(n: number, min = 150, max = 280): boolean {
 export function buildPrompt(params: FollowUpGenerateParams, correction?: string, userId?: number): string {
   const isGroup = params.courseType === 'group';
 
-  // 掌握程度中文标签
+  // 掌握程度中文标签（前端枚举为 excellent/good/average/needs_improvement，兼容旧值 fair/weak）
   const MASTERY_LABELS: Record<string, string> = {
+    excellent: '优秀',
     good: '良好',
+    average: '一般',
+    needs_improvement: '需加强',
     fair: '一般',
     weak: '薄弱',
   };
@@ -150,7 +154,7 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
     '学科：' + subject,
     '课程主题：' + topic,
     '课堂表现（老师原文）：' + (params.performance || '（未提供）'),
-    '掌握程度（老师原文）：' + (params.mastery || '（未提供）'),
+    '掌握程度（老师原文）：' + (masteryLabel || '（未提供）'),
     '课次数：' + (params.sessionCount || 1) + ' 节',
     '课程类型：' + (isGroup ? '小组课' : '1 对 1'),
     // 课次数自适应：多次课要按「一个阶段」整体反馈，而不是逐次罗列流水账。

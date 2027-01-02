@@ -321,12 +321,12 @@ describe('Prompt · 称呼 / emoji / 照片措辞 / 小组课', () => {
   });
 
   test('字数上限收到 200，不再允许写成长篇', () => {
-    // 当前规范：单块 150-280，多块每个额外 +30 min / +50 max
-    assert.ok(MAX_WORDS === 280, 'MAX_WORDS 应为 280，当前 ' + MAX_WORDS);
-    assert.ok(MIN_WORDS === 150, 'MIN_WORDS 应为 150，当前 ' + MIN_WORDS);
+    // 当前规范：单块 140-200，多块每个额外 +15 min / +25 max（学校「约 150 字」）
+    assert.ok(MAX_WORDS === 200, 'MAX_WORDS 应为 200，当前 ' + MAX_WORDS);
+    assert.ok(MIN_WORDS === 140, 'MIN_WORDS 应为 140，当前 ' + MIN_WORDS);
     // 三段指引加起来必须落在区间内，否则提示词自相矛盾
     assert.ok(isWordCountOk(150));
-    assert.ok(!isWordCountOk(300), '300 字已超出新规上限');
+    assert.ok(!isWordCountOk(201), '201 字已超出新规上限');
   });
 });
 

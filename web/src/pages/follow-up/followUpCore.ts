@@ -2,22 +2,23 @@
 import { api } from '../../api/client';
 import { DEFAULT_FOLLOWUP_MODULES, FOLLOWUP_MODULES, type CourseType, type FollowUpClassmate } from '../../types/index';
 
+/** 掌握程度选中态配色（直接拼进 className 的条件分支，不再用 data-[on] 变体叠加 dark: 类） */
 export const MASTERY_TONE: Record<string, string> = {
-  excellent: 'data-[on=true]:bg-emerald-500 data-[on=true]:ring-emerald-500',
-  good: 'data-[on=true]:bg-brand-600 data-[on=true]:ring-brand-600',
-  average: 'data-[on=true]:bg-amber-500 data-[on=true]:ring-amber-500',
-  needs_improvement: 'data-[on=true]:bg-red-500 data-[on=true]:ring-red-500',
+  excellent: 'bg-emerald-500 ring-emerald-500',
+  good: 'bg-brand-600 ring-brand-600',
+  average: 'bg-amber-500 ring-amber-500',
+  needs_improvement: 'bg-red-500 ring-red-500',
 };
 
 /**
- * 流程打卡新规的达标线。字数口径与后端 ai.ts 的 MIN_WORDS / MAX_WORDS 一致：
+ * 流程打卡新规的达标线。字数口径与服务端 services/ai/utils.ts 的 MIN_WORDS / MAX_WORDS 一致：
  * 学校要求「打卡文字约 150 字」，照片「不少于 3 张」。
  */
 export const WORD_MIN = 140;
 export const WORD_MAX = 200;
 export const PHOTO_MIN = 3;
 
-/** 每多覆盖一个板块，字数上下限各放宽的量（与服务端 ai.ts 一致） */
+/** 每多覆盖一个板块，字数上下限各放宽的量（与服务端 ai/utils.ts 一致） */
 export const WORDS_PER_EXTRA_BLOCK_MIN = 15;
 export const WORDS_PER_EXTRA_BLOCK_MAX = 25;
 

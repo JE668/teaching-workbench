@@ -81,7 +81,7 @@ describe('流程打卡类型 · 提示词', () => {
       assert.match(p, /【课堂内容】/);
       assert.match(p, /【学生收获】/);
       assert.match(p, /【课后任务】/);
-      assert.match(p, /150-280 字之间/); // 新规：单块 150-280（旧规范 140-200 已随课程类型 #45 调整）
+      assert.match(p, /140-200 字之间/); // 学校新规「约 150 字」：单块 140-200，每多一块 min +15 / max +25
     }
   });
 
@@ -237,4 +237,19 @@ describe('流程打卡类型 · 持久化', () => {
       assert.equal(f.module, 'preview');
     }
   });
+});
+
+test('掌握程度中文标签覆盖前端枚举（excellent/good/average/needs_improvement）', () => {
+  const base = {
+    studentName: '李小明',
+    grade: '小学五年级',
+    subject: '数学',
+    topic: '分数加减法',
+    performance: '专注',
+    mastery: 'excellent',
+    images: [],
+  } as any;
+  assert.match(buildPrompt({ ...base, mastery: 'excellent' }), /优秀/);
+  assert.match(buildPrompt({ ...base, mastery: 'average' }), /一般/);
+  assert.match(buildPrompt({ ...base, mastery: 'needs_improvement' }), /需加强/);
 });

@@ -576,14 +576,13 @@ export function ClassInfoCard(props: ClassInfoCardProps) {
               return (
                 <button
                   key={m.value}
-                  data-on={on}
+                  aria-pressed={on}
                   onClick={() => setForm({ ...form, mastery: m.value })}
                   className={cn(
                     'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all duration-200',
-                    MASTERY_TONE[m.value],
-                    'data-[on=false]:bg-slate-50 dark:bg-slate-900/50 data-[on=false]:text-slate-500 dark:text-slate-400 data-[on=false]:ring-slate-200 dark:ring-slate-700',
-                    'data-[on=true]:text-white data-[on=true]:shadow-soft',
-                    'hover:data-[on=false]:bg-slate-100 dark:bg-slate-800',
+                    on
+                      ? cn('text-white shadow-soft', MASTERY_TONE[m.value])
+                      : 'bg-slate-50 text-slate-500 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900/50 dark:text-slate-400 dark:ring-slate-700 dark:hover:bg-slate-800',
                   )}
                 >
                   {m.label}

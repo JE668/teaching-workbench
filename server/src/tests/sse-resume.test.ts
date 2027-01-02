@@ -19,8 +19,8 @@ const VALID_BODY = {
 
 const GOOD =
   '【课堂内容】本节课重点讲解分数通分的原理与步骤，通过数轴演示帮助理解，并结合生活情境设计练习。' +
-  '【学生收获】李小明专注度较高，能够主动举手回答问题，对通分方法掌握到位，独立完成基础题型准确率良好。' +
-  '【课后任务】完成练习册第12页第1到8题，巩固通分步骤，每天做10道口算提升计算速度与准确率。';
+  '【学生收获】李小明专注度较高，能够主动举手回答问题，对通分方法掌握到位，独立完成基础题型准确率良好，计算速度还有提升空间，建议通过限时口算逐步改善。' +
+  '【课后任务】完成练习册第12页第1到8题，巩固通分步骤，每天做10道口算提升计算速度与准确率，做完后请家长签字确认。';
 
 type SseEvent = { event: string; id: string | null; data: any };
 
@@ -166,8 +166,12 @@ describe('Task-6 SSE 断线续传', () => {
 
   beforeEach(() => {
     resetFollowUpGenerator();
-    // 即使旧实现误入字数/结构重试，也绝不访问真实 AI 网络。
-    setFollowUpGenerator(async () => ({ structured: null, text: '重试兜底', wordCount: 4 }));
+    // 即使旧实现误入字数重试，也绝不访问真实 AI 网络；桩文本必须达标，避免改变被测的断流续传内容。
+    setFollowUpGenerator(async () => ({
+      structured: null,
+      text: GOOD,
+      wordCount: GOOD.replace(/[\s\p{P}\p{S}]/gu, '').length,
+    }));
   });
 
   test(
@@ -187,6 +191,8 @@ describe('Task-6 SSE 断线续传', () => {
         yield '乙';
         yield '丙';
       });
+      // 这段极短内容会触发字数重试；让重试返回同样的短文本，确保 done 仍以原始流内容收尾
+      setFollowUpGenerator(async () => ({ structured: null, text: '甲乙丙', wordCount: 3 }));
 
       const first = await disconnectAfterFirstDelta(ownerToken);
       assert.ok(first.streamId, '首个响应必须暴露稳定的 X-Stream-ID（旧实现可从首个持久化分片取得基线 ID）');
@@ -228,6 +234,8 @@ describe('Task-6 SSE 断线续传', () => {
       yield GOOD;
     });
     const initial = await collectStream(ownerToken);
+    // GOOD 必须达标（140-200），否则会触发字数重试，让 generationCalls 计数失真
+    assert.ok(GOOD.replace(/[\s\p{P}\p{S}]/gu, '').length >= 140, 'GOOD 夹具应落在单块字数区间内');
     assert.equal(initial.status, 200, initial.raw);
     assert.ok(initial.streamId, '完成响应也必须提供 X-Stream-ID');
     assert.equal(initial.events.at(-1)?.event, 'done', initial.raw);

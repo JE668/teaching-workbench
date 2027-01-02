@@ -7,7 +7,7 @@ import { STAGING_DIR_NAME } from '../imageLifecycle.js';
 
 /** 中文字符计数（不含标点与空白），用于字数门禁 */
 export function countWords(text: string): number {
-  return (text || '').replace(/[\s\p{P}]/gu, '').length;
+  return (text || '').replace(/[\s\p{P}\p{S}]/gu, '').length;
 }
 
 /**
@@ -91,5 +91,9 @@ export function correctionText(actual: number, range: { min: number; max: number
   return `【字数达标】当前 ${actual} 字，目标区间 ${range.min}-${range.max} 字。请在区间内微调表达，保持关键细节完整。`;
 }
 
-export const MIN_WORDS = 150;
-export const MAX_WORDS = 280;
+/** 流程打卡新规「约 150 字」：单板块 140-200 字；每多覆盖一个板块，下限 +15、上限 +25。
+ *  前端 web/src/pages/follow-up/followUpCore.ts 的 WORD_MIN/WORD_MAX/WORDS_PER_EXTRA_BLOCK_* 与此一致。 */
+export const MIN_WORDS = 140;
+export const MAX_WORDS = 200;
+export const WORDS_PER_EXTRA_BLOCK_MIN = 15;
+export const WORDS_PER_EXTRA_BLOCK_MAX = 25;

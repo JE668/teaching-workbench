@@ -33,7 +33,8 @@ export async function generateOnce(
     const start = Date.now();
     let response;
     try {
-      response = await ai.chat.completions.create(await buildRequest(config, userId, params, correction, false, true));
+      // structured=false：走 buildPrompt 按老师勾选的板块逐段生成纯文本，不强制 5 字段 JSON
+      response = await ai.chat.completions.create(await buildRequest(config, userId, params, correction, false, false));
       const content = (response.choices[0].message.content || '').trim();
       const structured = parseStructuredOutput(content);
       const text = structured ? structuredToText(structured) : content;
@@ -88,7 +89,7 @@ export async function* streamOnce(
   const mergedSignal = externalSignal ? AbortSignal.any([watchdog.signal, externalSignal]) : watchdog.signal;
   try {
     const stream = (await ai.chat.completions.create(
-      await buildRequest(config, userId, params, correction, true, true),
+      await buildRequest(config, userId, params, correction, true, false),
       { signal: mergedSignal },
     )) as unknown as AsyncIterable<any>;
     for await (const chunk of stream) {
@@ -138,7 +139,11 @@ export interface StructuredFollowUpResult {
   wordCount: number;
 }
 
-type FollowUpGenerator = (userId: number, params: FollowUpGenerateParams) => Promise<StructuredFollowUpResult>;
+type FollowUpGenerator = (
+  userId: number,
+  params: FollowUpGenerateParams,
+  correction?: string,
+) => Promise<StructuredFollowUpResult>;
 type FollowUpStreamer = (userId: number, params: FollowUpGenerateParams) => AsyncGenerator<string>;
 type OnceGenerator = (
   userId: number,
@@ -153,7 +158,8 @@ let onceImpl: OnceGenerator = (userId, params, correction) => generateOnce(userI
 /** 替换非流式生成实现（仅供测试） */
 export function setFollowUpGenerator(fn: FollowUpGenerator): void {
   generatorImpl = fn;
-  onceImpl = async (userId, params) => fn(userId, params);
+  // 测试桩同样接收纠偏指令，重试路径才能断言 correction 真的传到了模型请求
+  onceImpl = (userId, params, correction) => fn(userId, params, correction);
 }
 
 /** 替换流式生成实现（仅供测试） */

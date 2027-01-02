@@ -928,3 +928,27 @@ describe('课后回访 · 覆盖板块（多选，常规类 9 + 非常规类 7�
     expect(screen.getByText(/已选 4 个（建议 5 个以上）/)).toBeInTheDocument();
   });
 });
+
+describe('课后回访 · 掌握程度选中态', () => {
+  it('选中后带选中配色且不被深色类覆盖，未选中的不带动效/选中色', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<FollowUp />);
+
+    const excellent = screen.getByRole('button', { name: '优秀' });
+    const good = screen.getByRole('button', { name: '良好' });
+
+    // 默认选中「良好」
+    expect(good).toHaveAttribute('aria-pressed', 'true');
+    expect(good.className).toContain('bg-brand-600');
+    expect(good.className).not.toContain('dark:bg-slate-900');
+
+    await user.click(excellent);
+    expect(excellent).toHaveAttribute('aria-pressed', 'true');
+    expect(excellent.className).toContain('bg-emerald-500');
+    expect(excellent.className).toContain('text-white');
+    expect(excellent.className).not.toContain('dark:bg-slate-900');
+    expect(excellent.className).not.toContain('dark:text-slate-400');
+    expect(good).toHaveAttribute('aria-pressed', 'false');
+    expect(good.className).toContain('dark:bg-slate-900');
+  });
+});
