@@ -5,6 +5,7 @@
  */
 import { renewalDb } from '../renewal/db.js';
 import {
+  BiAuthError,
   readSession,
   fetchReportStruct,
   fetchReportRows,
@@ -28,6 +29,7 @@ import { syncOpsCashflow } from './opsCashflow.js';
 import { syncWeeklyRiskWeek, recentSettledWeeks, settledWeekOf, previousSettledWeek } from './weeklyRisk.js';
 import { syncPersonalAttendance } from './personalAttendance.js';
 import { syncBossStudents } from './schoolBossStudent.js';
+import { getDataInventory } from './dataInventory.js';
 
 export type SyncRunMode = 'incremental' | 'backfill' | 'refresh' | 'overwrite';
 export type SyncBackupStatus = 'none' | 'ready' | 'restored' | 'failed' | 'expired';
@@ -157,6 +159,23 @@ export const monthlyMetricCodes = () =>
 const MAX_MONTHS_PER_RUN = 600;
 const MAX_WEEKS_PER_RUN = 1040;
 const MAX_TASKS_PER_RUN = 10000;
+/** 同步类别 → 数据目录条目：本周期没有同步记录时，用目录判断本地是否已有历史数据。 */
+const FRESHNESS_INVENTORY_KEYS: Record<string, string[]> = {
+  renewal_rates: ['subject_detail', 'student_detail'],
+  personal_performance: ['live_perf', 'deposit_coupon', 'boss_student', 'boss_mini_class_student'],
+  monthly_metrics: ['metric_fact'],
+  monthly_matrix: ['metric_fact', 'status_month', 'stop_event', 'month_consume'],
+  teaching_3s: ['teaching_fact', 'teaching_batch', 'teaching_row'],
+  teacher_income: ['teacher_income'],
+  ops_live: ['ops_target', 'ops_daily_consume'],
+  finance_daily: ['ops_daily_income'],
+  ops_teaching: ['ops_teach_month'],
+  personal_attendance: ['personal_attendance'],
+  ops_cashflow: ['ops_cashflow_month'],
+  ops_capacity: ['ops_capacity_snapshot', 'ops_capacity_day'],
+  plan_snapshot: ['plan_course', 'plan_day', 'plan_balance', 'student_register', 'month_consume'],
+  weekly_avg: ['weekly_avg_week', 'weekly_avg_row', 'weekly_group_metric'],
+};
 
 export class SyncCenterError extends Error {
   statusCode: number;
@@ -235,6 +254,9 @@ export interface SyncFreshnessItem {
   lastSucceededAt: string | null;
   rows: number;
   message: string;
+  /** 本次周期没有同步记录、但本地目录里已有历史数据时的回退信息 */
+  localRows?: number;
+  localLatest?: string | null;
 }
 export interface SyncFreshness {
   items: SyncFreshnessItem[];
@@ -472,6 +494,17 @@ function recoverInterrupted(): void {
 export function getSyncFreshness(userId?: number, now: Date = new Date()): SyncFreshness {
   ensureTables();
   const expected = planSyncTasks({ mode: 'incremental' }, now).tasks;
+  const inventory = getDataInventory(now.getTime(), userId ?? 1).items;
+  const localByCategory = (category: string): { rows: number; latest: string | null } => {
+    const keys = FRESHNESS_INVENTORY_KEYS[category] ?? [];
+    const items = inventory.filter((item) => keys.includes(item.key) && !item.retired && item.rows > 0);
+    const latest = items
+      .map((item) => item.latest)
+      .filter((value): value is string => !!value)
+      .sort()
+      .at(-1);
+    return { rows: items.reduce((sum, item) => sum + item.rows, 0), latest: latest ?? null };
+  };
   const items = expected.map((task) => {
     const ownerSql = userId === undefined ? '' : ' AND r.user_id = ?';
     const args = userId === undefined ? [task.category.key, task.period] : [task.category.key, task.period, userId];
@@ -496,6 +529,7 @@ export function getSyncFreshness(userId?: number, now: Date = new Date()): SyncF
         : latest.status === 'pending' || latest.status === 'running'
           ? 'running'
           : 'failed';
+    const local = !latest ? localByCategory(task.category.key) : { rows: 0, latest: null };
     return {
       category: task.category.key,
       categoryLabel: task.category.label,
@@ -508,7 +542,16 @@ export function getSyncFreshness(userId?: number, now: Date = new Date()): SyncF
       lastAttemptAt: latest ? String(latest.updated_at ?? latest.run_created_at ?? '') : null,
       lastSucceededAt: succeeded ? String(succeeded.finished_at ?? '') : null,
       rows: latest ? Number(latest.rows ?? 0) : 0,
-      message: latest ? String(latest.message ?? '') : '尚未执行过这个周期的同步',
+      message: latest
+        ? String(latest.message ?? '')
+        : local.rows > 0
+          ? '历史同步已有数据（' +
+            local.rows +
+            ' 行' +
+            (local.latest ? '，最近写入 ' + local.latest : '') +
+            '），本次周期未记录'
+          : '尚未执行过这个周期的同步',
+      ...(local.rows > 0 ? { localRows: local.rows, localLatest: local.latest } : {}),
     };
   });
   const counts = { ok: 0, missing: 0, failed: 0, running: 0 };
@@ -733,10 +776,15 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
     case 'monthly_metrics': {
       const codes = monthlyMetricCodes();
       if (codes.length === 0) return [];
-      // 周报归 weekly_avg，两张复用报表归 monthly_matrix；这里只备份本类别实际替换的月度事实。
+      // 周报归 weekly_avg，两张复用报表归 monthly_matrix；这里只备份本类别实际替换的月度事实与原始行。
       return [
         {
           table: 'renewal_metric_fact',
+          where: 'owner_id = ? AND stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')',
+          params: [userId, month, ...codes],
+        },
+        {
+          table: 'renewal_metric_raw',
           where: 'owner_id = ? AND stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')',
           params: [userId, month, ...codes],
         },
@@ -829,6 +877,9 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
     }
     case 'weekly_avg': {
       const target = settledWeekOf(task.period);
+      // 只有最近已结算周会把科组周报刷进当月经营事实与原始行，备份范围要覆盖它们；历史周只归档。
+      const latestWeek = previousSettledWeek(beijingDate());
+      const factMonth = target.weekId === latestWeek.weekId ? beijingMonth() : null;
       return [
         { table: 'renewal_weekly_avg_row', where: 'owner_id = ? AND week_id = ?', params: [userId, target.weekId] },
         { table: 'renewal_weekly_avg_week', where: 'owner_id = ? AND week_id = ?', params: [userId, target.weekId] },
@@ -837,6 +888,20 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
           where: 'owner_id = ? AND week_id = ? AND report_code IN (?, ?)',
           params: [userId, target.weekId, ...WEEKLY_GROUP_CODES],
         },
+        ...(factMonth
+          ? [
+              {
+                table: 'renewal_metric_fact',
+                where: 'owner_id = ? AND stat_month = ? AND report_code IN (?, ?)',
+                params: [userId, factMonth, ...WEEKLY_GROUP_CODES],
+              },
+              {
+                table: 'renewal_metric_raw',
+                where: 'owner_id = ? AND stat_month = ? AND report_code IN (?, ?)',
+                params: [userId, factMonth, ...WEEKLY_GROUP_CODES],
+              },
+            ]
+          : []),
       ];
     }
     default:
@@ -1219,13 +1284,18 @@ export async function executeSyncTask(
       return {
         status: 'succeeded',
         rows: result.perfRows + result.depositRows,
-        message: result.message + ' · 学生名单 ' + students.rows,
+        message:
+          result.message +
+          (students.status === 'succeeded'
+            ? ' · 学生名单 ' + students.rows
+            : ' · 学生名单未同步（' + (students.message || students.status) + '）'),
         checkpoint: {
           reportId: result.reportId,
           perfRows: result.perfRows,
           depositRows: result.depositRows,
           totalAmount: result.totalAmount,
           studentRows: students.rows,
+          studentStatus: students.status,
         },
       };
     return {
@@ -1274,216 +1344,263 @@ export async function executeSyncTask(
     'personal_attendance',
   ];
   if (needsBi.includes(category) && !session) return { status: 'skipped', message: '还没有保存 BI 会话，请先登录 BI' };
-  if (category === 'monthly_metrics') {
-    const results = await syncMetricReports(monthlyMetricCodes(), readerFor(session!), {
-      months: [period],
-      ownerId: context.userId,
-    });
-    const ok = results.filter((item) => item.status === 'succeeded');
-    const failed = results.filter((item) => item.status === 'failed' || item.status === 'auth_expired');
-    const rows = ok.reduce((sum, item) => sum + item.rows, 0);
-    if (failed.length > 0)
-      return {
-        status: 'failed',
-        rows,
-        message:
-          ok.length +
-          ' 张成功，' +
-          failed.length +
-          ' 张失败：' +
-          failed
-            .slice(0, 3)
-            .map((item) => item.title + '（' + (item.message || item.status) + '）')
-            .join('、'),
-        checkpoint: { ok: ok.map((item) => item.code), failed: failed.map((item) => item.code) },
-      };
-    if (ok.length === 0) return { status: 'skipped', rows, message: '这个月所有指标报表都为空' };
-    return {
-      status: 'succeeded',
-      rows,
-      message: ok.length + ' 张指标报表同步完成，共 ' + rows + ' 行',
-      checkpoint: { ok: ok.map((item) => item.code) },
-    };
-  }
-  if (category === 'monthly_matrix') {
-    const facts = await syncMonthlyFacts(session!, [period], { withSnapshots: true, ownerId: context.userId });
-    const consume = await syncConsumeHistory(session!, [period], context.userId, {
-      force: context.mode === 'overwrite',
-    });
-    const consumeRows = consume.reduce((sum, item) => sum + item.rows, 0);
-    const rows = facts.reports.reduce((sum, item) => sum + item.rows, 0) + consumeRows;
-    const errors = facts.reports.filter((item) => item.error);
-    if (errors.length > 0)
-      return {
-        status: 'failed',
-        rows,
-        message:
-          errors.length +
-          ' 张月报失败：' +
-          errors
-            .slice(0, 3)
-            .map((item) => item.code + '（' + item.error + '）')
-            .join('、'),
-        checkpoint: { reports: facts.reports.length, consumeRows },
-      };
-    return {
-      status: 'succeeded',
-      rows,
-      message:
-        facts.reports.length +
-        ' 张月报与课消历史同步完成，共 ' +
-        rows +
-        ' 行' +
-        (facts.snapshotRows ? '，快照 ' + facts.snapshotRows + ' 行' : ''),
-      checkpoint: { reports: facts.reports.length, consumeRows, snapshotRows: facts.snapshotRows },
-    };
-  }
-  if (category === 'teacher_income') {
-    const result = await syncTeacherIncome(period, session!, context.userId);
-    return {
-      status: 'succeeded',
-      rows: result.monthRows + result.dayRows,
-      message: '教师 ' + result.monthRows + ' 位，逐日 ' + result.dayRows + ' 条',
-      checkpoint: { monthRows: result.monthRows, dayRows: result.dayRows },
-    };
-  }
-  if (category === 'personal_attendance') {
-    const result = await syncPersonalAttendance(context.userId, period, session!);
-    if (result.status === 'empty') return { status: 'skipped', rows: 0, message: result.message };
-    return {
-      status: 'succeeded',
-      rows: result.rows,
-      message: result.message,
-      checkpoint: {
-        attendedRows: result.attendedRows,
-        chargedRows: result.chargedRows,
-        chargedHours: result.chargedHours,
-        snapshotDate: result.snapshotDate,
-        skippedRows: result.skippedRows,
-      },
-    };
-  }
-  if (category === 'ops_live') {
-    const result = await syncOpsLive(period, session!, undefined, context.userId);
-    return {
-      status: 'succeeded',
-      rows: result.targetRows + result.dayRows,
-      message: '目标 ' + result.targetRows + ' 行，逐日课消 ' + result.dayRows + ' 行',
-      checkpoint: { targetRows: result.targetRows, dayRows: result.dayRows },
-    };
-  }
-  if (category === 'finance_daily') {
-    const result = await syncOpsDailyIncome(period, session!, undefined, context.userId);
-    return {
-      status: 'succeeded',
-      rows: result.rows,
-      message: period + ' 财务日营业收入 ' + result.rows + ' 行',
-      checkpoint: { rows: result.rows, fetchedAt: result.fetchedAt },
-    };
-  }
-  if (category === 'ops_teaching') {
-    const result = await syncOpsTeaching(period, session!, undefined, context.userId);
-    return {
-      status: 'succeeded',
-      rows: result.rows,
-      message: '分科教学月报 ' + result.months + ' 个月，共 ' + result.rows + ' 行',
-      checkpoint: { rows: result.rows, months: result.months },
-    };
-  }
-  if (category === 'ops_cashflow') {
-    const result = await syncOpsCashflow(session!, undefined, context.userId);
-    return {
-      status: 'succeeded',
-      rows: result.rows,
-      message: '完整月现金流快照 ' + result.rows + ' 行',
-      checkpoint: { rows: result.rows, fetchedAt: result.fetchedAt },
-    };
-  }
-  if (category === 'ops_capacity') {
-    const result = await syncOpsCapacity(session!, undefined, undefined, context.userId);
-    return {
-      status: 'succeeded',
-      rows: result.rows,
-      message: '排课产能快照 ' + result.rows + ' 行（' + result.rangeFrom + ' ~ ' + result.rangeTo + '）',
-      checkpoint: { rows: result.rows, rangeFrom: result.rangeFrom, rangeTo: result.rangeTo },
-    };
-  }
-  if (category === 'plan_snapshot') {
-    // 快照没有历史周期：排课余额始终按今天的月份取最新一份
-    const statMonth = beijingMonth();
-    const row = (renewalDb
-      .prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1')
-      .get(context.userId, statMonth) ??
-      renewalDb
-        .prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? ORDER BY stat_month DESC, id DESC LIMIT 1')
-        .get(context.userId)) as { id: number } | undefined;
-    if (!row) return { status: 'skipped', message: '还没有续费批次，请先同步续科率 / 续生率' };
-    const result = await runPlanSync(row.id, { sumMonth: Number(statMonth.replace('-', '')), userId: context.userId });
-    if (result.status === 'auth_expired') return { status: 'skipped', message: result.message };
-    const rows =
-      result.windows.reduce((sum, item) => sum + item.rows, 0) +
-      result.balanceRows +
-      result.registerRows +
-      result.consumeRows +
-      result.dayRows;
-    if (result.status === 'succeeded')
-      return {
-        status: 'succeeded',
-        rows,
-        message: result.message,
-        checkpoint: {
-          reportId: row.id,
-          snapshot: result.snapshot,
-          balanceRows: result.balanceRows,
-          registerRows: result.registerRows,
-          consumeRows: result.consumeRows,
-        },
-      };
-    return { status: 'failed', rows, message: result.message };
-  }
-  if (category === 'weekly_avg') {
-    const result = await syncWeeklyRiskWeek(session!, period, { ownerId: context.userId });
-    if (result.status === 'succeeded') {
-      // 只有最近已结算周更新经营总览事实；历史回填仅归档各科组原始汇总，不动当前月份。
-      const latest = previousSettledWeek(beijingDate());
-      const factMonth = settledWeekOf(period).weekId === latest.weekId ? beijingMonth() : null;
-      const archive = await syncWeeklyGroupArchive(readerFor(session!), {
-        weekStart: period,
-        factMonth,
+  try {
+    if (category === 'monthly_metrics') {
+      const results = await syncMetricReports(monthlyMetricCodes(), readerFor(session!), {
+        months: [period],
         ownerId: context.userId,
       });
-      const groups = archive.reports.reduce((sum, item) => sum + item.groups, 0);
+      const ok = results.filter((item) => item.status === 'succeeded');
+      const failed = results.filter((item) => item.status === 'failed' || item.status === 'auth_expired');
+      const rows = ok.reduce((sum, item) => sum + item.rows, 0);
+      if (failed.length > 0)
+        return {
+          status: failed.every((item) => item.status === 'auth_expired') ? 'skipped' : 'failed',
+          rows,
+          message: failed.every((item) => item.status === 'auth_expired')
+            ? 'BI 会话已过期，需要重新登录 BI（' + failed.length + ' 张报表未同步）'
+            : ok.length +
+              ' 张成功，' +
+              failed.length +
+              ' 张失败：' +
+              failed
+                .slice(0, 3)
+                .map((item) => item.title + '（' + (item.message || item.status) + '）')
+                .join('、'),
+          checkpoint: { ok: ok.map((item) => item.code), failed: failed.map((item) => item.code) },
+        };
+      if (ok.length === 0) return { status: 'skipped', rows, message: '这个月所有指标报表都为空' };
       return {
         status: 'succeeded',
-        rows: result.studentRows + result.subjectRows + archive.rows,
+        rows,
+        message: ok.length + ' 张指标报表同步完成，共 ' + rows + ' 行',
+        checkpoint: { ok: ok.map((item) => item.code) },
+      };
+    }
+    if (category === 'monthly_matrix') {
+      const facts = await syncMonthlyFacts(session!, [period], { withSnapshots: true, ownerId: context.userId });
+      const consume = await syncConsumeHistory(session!, [period], context.userId, {
+        force: context.mode === 'overwrite',
+      });
+      const consumeRows = consume.reduce((sum, item) => sum + item.rows, 0);
+      const consumeSkipped = consume.filter((item) => item.skipped).length;
+      const rows = facts.reports.reduce((sum, item) => sum + item.rows, 0) + consumeRows;
+      const errors = facts.reports.filter((item) => item.error);
+      if (errors.length > 0)
+        return {
+          status: 'failed',
+          rows,
+          message:
+            errors.length +
+            ' 张月报失败：' +
+            errors
+              .slice(0, 3)
+              .map((item) => item.code + '（' + item.error + '）')
+              .join('、'),
+          checkpoint: { reports: facts.reports.length, consumeRows },
+        };
+      return {
+        status: 'succeeded',
+        rows,
         message:
-          result.message +
-          '；科组周报中心与 ' +
-          groups +
-          ' 个科组共归档 ' +
-          archive.rows +
-          ' 行' +
-          (factMonth ? '（已刷新 ' + factMonth + ' 事实）' : '（历史周，只归档）'),
+          facts.reports.length +
+          ' 张月报同步完成（' +
+          facts.reports.reduce((sum, item) => sum + item.rows, 0) +
+          ' 行）' +
+          (consumeSkipped > 0 ? '；课消历史跳过（已有快照，本次未重拉）' : '；课消历史 ' + consumeRows + ' 行') +
+          (facts.snapshotRows ? '，快照 ' + facts.snapshotRows + ' 行' : ''),
+        checkpoint: { reports: facts.reports.length, consumeRows, consumeSkipped, snapshotRows: facts.snapshotRows },
+      };
+    }
+    if (category === 'teacher_income') {
+      const result = await syncTeacherIncome(period, session!, context.userId);
+      return {
+        status: result.status === 'empty' ? 'skipped' : 'succeeded',
+        rows: result.monthRows + result.dayRows,
+        message:
+          result.status === 'empty'
+            ? 'BI 本次返回 0 行，已保留上次快照'
+            : '教师 ' + result.monthRows + ' 位，逐日 ' + result.dayRows + ' 条',
+        checkpoint: { monthRows: result.monthRows, dayRows: result.dayRows },
+      };
+    }
+    if (category === 'personal_attendance') {
+      const result = await syncPersonalAttendance(context.userId, period, session!);
+      if (result.status === 'empty') return { status: 'skipped', rows: 0, message: result.message };
+      return {
+        status: 'succeeded',
+        rows: result.rows,
+        message: result.message,
         checkpoint: {
-          weekId: result.weekId,
-          weekStart: result.weekStart,
-          weekEnd: result.weekEnd,
-          studentRows: result.studentRows,
-          subjectRows: result.subjectRows,
-          fetchedAt: result.fetchedAt,
-          archiveRows: archive.rows,
-          archiveEntries: archive.archiveRows,
-          archiveGroups: groups,
-          factMonth,
-          weeklyReports: archive.reports,
+          attendedRows: result.attendedRows,
+          chargedRows: result.chargedRows,
+          chargedHours: result.chargedHours,
+          snapshotDate: result.snapshotDate,
+          skippedRows: result.skippedRows,
         },
       };
     }
-    return {
-      status: result.status === 'empty' ? 'skipped' : 'failed',
-      rows: result.studentRows + result.subjectRows,
-      message: result.message,
-    };
+    if (category === 'ops_live') {
+      const result = await syncOpsLive(period, session!, undefined, context.userId);
+      return {
+        status: result.status === 'empty' ? 'skipped' : 'succeeded',
+        rows: result.targetRows + result.dayRows,
+        message:
+          result.status === 'empty'
+            ? 'BI 本次返回 0 行，已保留上次快照'
+            : '目标 ' + result.targetRows + ' 行，逐日课消 ' + result.dayRows + ' 行',
+        checkpoint: { targetRows: result.targetRows, dayRows: result.dayRows },
+      };
+    }
+    if (category === 'finance_daily') {
+      const result = await syncOpsDailyIncome(period, session!, undefined, context.userId);
+      return {
+        status: 'succeeded',
+        rows: result.rows,
+        message:
+          period +
+          ' 财务日营业收入 ' +
+          result.rows +
+          ' 行' +
+          (result.rows === 0 ? '（BI 本次返回 0 行，已如实清空该月，不用旧数字冒充本次快照）' : ''),
+        checkpoint: { rows: result.rows, fetchedAt: result.fetchedAt },
+      };
+    }
+    if (category === 'ops_teaching') {
+      const result = await syncOpsTeaching(period, session!, undefined, context.userId);
+      return {
+        status: result.status === 'empty' ? 'skipped' : 'succeeded',
+        rows: result.rows,
+        message:
+          result.status === 'empty'
+            ? 'BI 本次返回 0 行，已保留上次快照'
+            : '分科教学月报 ' + result.months + ' 个月，共 ' + result.rows + ' 行',
+        checkpoint: { rows: result.rows, months: result.months },
+      };
+    }
+    if (category === 'ops_cashflow') {
+      const result = await syncOpsCashflow(session!, undefined, context.userId);
+      return {
+        status: result.status === 'empty' ? 'skipped' : 'succeeded',
+        rows: result.rows,
+        message:
+          result.status === 'empty' ? 'BI 本次返回 0 行，已保留上次快照' : '完整月现金流快照 ' + result.rows + ' 行',
+        checkpoint: { rows: result.rows, fetchedAt: result.fetchedAt },
+      };
+    }
+    if (category === 'ops_capacity') {
+      const result = await syncOpsCapacity(session!, undefined, undefined, context.userId);
+      return {
+        status: result.status === 'empty' ? 'skipped' : 'succeeded',
+        rows: result.rows,
+        message:
+          result.status === 'empty'
+            ? 'BI 本次返回 0 行，已保留上次快照'
+            : '排课产能快照 ' + result.rows + ' 行（' + result.rangeFrom + ' ~ ' + result.rangeTo + '）',
+        checkpoint: { rows: result.rows, rangeFrom: result.rangeFrom, rangeTo: result.rangeTo },
+      };
+    }
+    if (category === 'plan_snapshot') {
+      // 快照没有历史周期：排课余额始终按今天的月份取最新一份
+      const statMonth = beijingMonth();
+      const row = (renewalDb
+        .prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1')
+        .get(context.userId, statMonth) ??
+        renewalDb
+          .prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? ORDER BY stat_month DESC, id DESC LIMIT 1')
+          .get(context.userId)) as { id: number } | undefined;
+      if (!row) return { status: 'skipped', message: '还没有续费批次，请先同步续科率 / 续生率' };
+      const result = await runPlanSync(row.id, {
+        sumMonth: Number(statMonth.replace('-', '')),
+        userId: context.userId,
+      });
+      if (result.status === 'auth_expired') return { status: 'skipped', message: result.message };
+      const rows =
+        result.windows.reduce((sum, item) => sum + item.rows, 0) +
+        result.balanceRows +
+        result.registerRows +
+        result.consumeRows +
+        result.dayRows;
+      if (result.status === 'succeeded')
+        return {
+          status: 'succeeded',
+          rows,
+          message: result.message,
+          checkpoint: {
+            reportId: row.id,
+            snapshot: result.snapshot,
+            balanceRows: result.balanceRows,
+            registerRows: result.registerRows,
+            consumeRows: result.consumeRows,
+          },
+        };
+      return { status: 'failed', rows, message: result.message };
+    }
+    if (category === 'weekly_avg') {
+      const result = await syncWeeklyRiskWeek(session!, period, { ownerId: context.userId });
+      if (result.status === 'succeeded') {
+        // 只有最近已结算周更新经营总览事实；历史回填仅归档各科组原始汇总，不动当前月份。
+        const latest = previousSettledWeek(beijingDate());
+        const factMonth = settledWeekOf(period).weekId === latest.weekId ? beijingMonth() : null;
+        let archive;
+        try {
+          archive = await syncWeeklyGroupArchive(readerFor(session!), {
+            weekStart: period,
+            factMonth,
+            ownerId: context.userId,
+          });
+        } catch (error) {
+          // 周均快照已经写入；科组周报失败时恢复该任务的分区，避免留下半套数据。
+          const hasBackup = backupsFor(context.runId, task.seq).length > 0;
+          if (hasBackup) restoreBackups(context.runId, task.seq);
+          return {
+            status: 'failed',
+            rows: result.studentRows + result.subjectRows,
+            message:
+              result.message +
+              '；科组周报归档失败：' +
+              (error instanceof Error ? error.message : String(error)) +
+              (hasBackup ? '，已恢复该分区同步前备份' : '（周均快照已写入，科组周报未更新）'),
+          };
+        }
+        const groups = archive.reports.reduce((sum, item) => sum + item.groups, 0);
+        return {
+          status: 'succeeded',
+          rows: result.studentRows + result.subjectRows + archive.rows,
+          message:
+            result.message +
+            '；科组周报中心与 ' +
+            groups +
+            ' 个科组共归档 ' +
+            archive.rows +
+            ' 行' +
+            (factMonth ? '（已刷新 ' + factMonth + ' 事实）' : '（历史周，只归档）'),
+          checkpoint: {
+            weekId: result.weekId,
+            weekStart: result.weekStart,
+            weekEnd: result.weekEnd,
+            studentRows: result.studentRows,
+            subjectRows: result.subjectRows,
+            fetchedAt: result.fetchedAt,
+            archiveRows: archive.rows,
+            archiveEntries: archive.archiveRows,
+            archiveGroups: groups,
+            factMonth,
+            weeklyReports: archive.reports,
+          },
+        };
+      }
+      return {
+        status: result.status === 'empty' ? 'skipped' : 'failed',
+        rows: result.studentRows + result.subjectRows,
+        message: result.message,
+      };
+    }
+    return { status: 'failed', message: '未实现的同步类别：' + category };
+  } catch (error) {
+    if (error instanceof BiAuthError) {
+      return { status: 'skipped', message: 'BI 会话已过期，需要重新登录 BI：' + error.message };
+    }
+    throw error;
   }
-  return { status: 'failed', message: '未实现的同步类别：' + category };
 }

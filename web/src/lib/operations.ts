@@ -1214,6 +1214,9 @@ export interface SyncFreshnessItem {
   lastSucceededAt: string | null;
   rows: number;
   message: string;
+  /** 本周期没有同步记录时，本地目录里已有的历史数据行数与最近写入时间。 */
+  localRows?: number;
+  localLatest?: string | null;
 }
 export interface SyncFreshness {
   items: SyncFreshnessItem[];

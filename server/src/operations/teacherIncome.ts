@@ -192,7 +192,7 @@ export async function syncTeacherIncome(
   month: string,
   session: BiSession,
   ownerId = session.ownerId ?? 1,
-): Promise<{ monthRows: number; dayRows: number; fetchedAt: string }> {
+): Promise<{ status: 'succeeded' | 'empty'; monthRows: number; dayRows: number; fetchedAt: string }> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('月份格式应为 YYYY-MM');
   const compact = month.replace('-', '');
   const filter = {
@@ -229,14 +229,22 @@ export async function syncTeacherIncome(
     elite: amount(raw.ecs_total_income),
     total: amount(raw.total_income),
   });
+  const monthsToSave = monthRows
+    .map((raw) => ({ raw, row: decorate(raw) }))
+    .filter(
+      ({ raw, row }) => row.teacherId && (!periodMonth(raw.period_name) || periodMonth(raw.period_name) === month),
+    );
+  const daysToSave = dayRows
+    .map((raw) => ({ raw, row: decorate(raw), day: periodDay(raw.period_name) }))
+    .filter(({ row, day }) => row.teacherId && day && day.slice(0, 7) === month);
+  if (monthsToSave.length === 0 && daysToSave.length === 0) {
+    return { status: 'empty', monthRows: 0, dayRows: 0, fetchedAt };
+  }
   let mCount = 0;
   let dCount = 0;
   const tx = renewalDb.transaction(() => {
     renewalDb.prepare('DELETE FROM renewal_teacher_income WHERE owner_id = ? AND stat_month = ?').run(ownerId, month);
-    for (const raw of monthRows) {
-      const r = decorate(raw);
-      if (!r.teacherId) continue;
-      if (periodMonth(raw.period_name) && periodMonth(raw.period_name) !== month) continue;
+    for (const { row: r } of monthsToSave) {
       insert.run(
         ownerId,
         'month',
@@ -261,10 +269,7 @@ export async function syncTeacherIncome(
       );
       mCount++;
     }
-    for (const raw of dayRows) {
-      const r = decorate(raw);
-      const day = periodDay(raw.period_name);
-      if (!r.teacherId || !day || day.slice(0, 7) !== month) continue;
+    for (const { row: r, day } of daysToSave) {
       insert.run(
         ownerId,
         'day',
@@ -291,7 +296,7 @@ export async function syncTeacherIncome(
     }
   });
   tx();
-  return { monthRows: mCount, dayRows: dCount, fetchedAt };
+  return { status: 'succeeded', monthRows: mCount, dayRows: dCount, fetchedAt };
 }
 
 /** 已有批次的所有教师归属；多个组并存不强行选一个，交页面标待确认。 */

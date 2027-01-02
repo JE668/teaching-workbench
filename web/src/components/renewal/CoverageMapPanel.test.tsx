@@ -59,7 +59,7 @@ function fixture(): DataCoverageMap {
             key: 'subject_detail',
             label: '续科率科次明细',
             domain: 'renewal',
-            source: 'BI / Excel',
+            source: 'BI',
             scope: 'account',
             description: '学生×科目的续科清单',
             cadence: 'month',

@@ -66,7 +66,7 @@ test('排课产能按日期区间与第一条去重，合计保留源表区间�
   });
 });
 
-test('同步请求今天起 31 天并落库；失败保留旧快照，成功空结果清空快照', async () => {
+test('同步请求今天起 31 天并落库；失败与空结果都保留旧快照', async () => {
   clear();
   const calls: Array<{ code: string; select: Record<string, unknown>; orderBy: object[] }> = [];
   const now = new Date('2026-12-19T02:00:00.000Z'); // 北京时间 2026-12-19 10:00
@@ -107,12 +107,16 @@ test('同步请求今天起 31 天并落库；失败保留旧快照，成功空�
   live = getOpsCapacity();
   assert.equal(live.totalHours, 2823);
   assert.equal(live.rows.length, 2);
-  await syncOpsCapacity(session, async () => [], new Date('2026-12-20T02:00:00.000Z'));
+  const beforeEmpty = getOpsCapacity();
+  const empty = await syncOpsCapacity(session, async () => [], new Date('2026-12-20T02:00:00.000Z'));
+  assert.equal(empty.status, 'empty');
+  assert.equal(empty.rows, 0);
   live = getOpsCapacity();
-  assert.equal(live.rangeFrom, '2026-12-20');
-  assert.equal(live.rangeTo, '2027-01-19');
-  assert.deepEqual(live.rows, []);
-  assert.equal(live.totalHours, 0);
-  assert.equal(live.totalTeachers, 0);
-  assert.ok(live.fetchedAt);
+  // 空响应不覆盖：保留上次快照，范围、行数与合计都原样。
+  assert.equal(live.rangeFrom, beforeEmpty.rangeFrom);
+  assert.equal(live.rangeTo, beforeEmpty.rangeTo);
+  assert.deepEqual(live.rows, beforeEmpty.rows);
+  assert.equal(live.totalHours, beforeEmpty.totalHours);
+  assert.equal(live.totalTeachers, beforeEmpty.totalTeachers);
+  assert.equal(live.fetchedAt, beforeEmpty.fetchedAt);
 });

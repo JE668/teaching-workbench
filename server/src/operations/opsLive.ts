@@ -234,7 +234,7 @@ export async function syncOpsLive(
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
   ownerId = 1,
-): Promise<{ targetRows: number; dayRows: number; fetchedAt: string }> {
+): Promise<{ status: 'succeeded' | 'empty'; targetRows: number; dayRows: number; fetchedAt: string }> {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   if (!match) throw new Error('月份格式应为 YYYY-MM');
   const year = Number(match[1]);
@@ -265,6 +265,9 @@ export async function syncOpsLive(
   const targets = mapTargetRows(targetRaw, fromMonth, toMonth);
   const daily = mapDailyRows(dailyRaw, month);
   const fetchedAt = new Date().toISOString();
+  if (targets.length === 0 && daily.length === 0) {
+    return { status: 'empty', targetRows: 0, dayRows: 0, fetchedAt };
+  }
   const save = renewalDb.transaction(() => {
     renewalDb
       .prepare('DELETE FROM renewal_ops_target WHERE owner_id = ? AND stat_month BETWEEN ? AND ?')
@@ -292,5 +295,5 @@ export async function syncOpsLive(
       insertDay.run(ownerId, row.date, month, row.hours, row.amount, row.students, row.teachers, fetchedAt);
   });
   save();
-  return { targetRows: targets.length, dayRows: daily.length, fetchedAt };
+  return { status: 'succeeded', targetRows: targets.length, dayRows: daily.length, fetchedAt };
 }

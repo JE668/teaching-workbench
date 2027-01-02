@@ -149,7 +149,14 @@ export async function syncOpsCapacity(
   fetcher: Fetcher = fetchReportRows,
   now = new Date(),
   ownerId = 1,
-): Promise<{ rows: number; rangeFrom: string; rangeTo: string; totalHours: number; fetchedAt: string }> {
+): Promise<{
+  status: 'succeeded' | 'empty';
+  rows: number;
+  rangeFrom: string;
+  rangeTo: string;
+  totalHours: number;
+  fetchedAt: string;
+}> {
   const bjToday = new Date(now.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const rangeTo = addDaysIso(bjToday, 30);
   const rawRows = await fetcher(
@@ -164,6 +171,9 @@ export async function syncOpsCapacity(
   );
   const mapped = mapCapacityRows(rawRows, bjToday, rangeTo);
   const fetchedAt = new Date().toISOString();
+  if (mapped.rows.length === 0) {
+    return { status: 'empty', rows: 0, rangeFrom: bjToday, rangeTo, totalHours: 0, fetchedAt };
+  }
   const save = renewalDb.transaction(() => {
     renewalDb.prepare('DELETE FROM renewal_ops_capacity_day WHERE owner_id = ?').run(ownerId);
     renewalDb.prepare('DELETE FROM renewal_ops_capacity_snapshot WHERE owner_id = ?').run(ownerId);
@@ -179,5 +189,12 @@ export async function syncOpsCapacity(
       insert.run(ownerId, row.date, row.scheduledHours, row.scheduledTeachers, row.avgTeacherHours, fetchedAt);
   });
   save();
-  return { rows: mapped.rows.length, rangeFrom: bjToday, rangeTo, totalHours: mapped.totalHours, fetchedAt };
+  return {
+    status: 'succeeded',
+    rows: mapped.rows.length,
+    rangeFrom: bjToday,
+    rangeTo,
+    totalHours: mapped.totalHours,
+    fetchedAt,
+  };
 }

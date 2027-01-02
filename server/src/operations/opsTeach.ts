@@ -147,7 +147,7 @@ export async function syncOpsTeaching(
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
   ownerId = 1,
-): Promise<{ rows: number; months: number; fetchedAt: string }> {
+): Promise<{ status: 'succeeded' | 'empty'; rows: number; months: number; fetchedAt: string }> {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   if (!match) throw new Error('月份格式应为 YYYY-MM');
   const year = Number(match[1]);
@@ -158,6 +158,7 @@ export async function syncOpsTeaching(
   ]);
   const rows = mapTeachRows(rawRows, fromMonth, toMonth);
   const fetchedAt = new Date().toISOString();
+  if (rows.length === 0) return { status: 'empty', rows: 0, months: 0, fetchedAt };
   const save = renewalDb.transaction(() => {
     renewalDb
       .prepare('DELETE FROM renewal_ops_teach_month WHERE owner_id = ? AND stat_month BETWEEN ? AND ?')
@@ -179,5 +180,5 @@ export async function syncOpsTeaching(
       );
   });
   save();
-  return { rows: rows.length, months: new Set(rows.map((row) => row.month)).size, fetchedAt };
+  return { status: 'succeeded', rows: rows.length, months: new Set(rows.map((row) => row.month)).size, fetchedAt };
 }

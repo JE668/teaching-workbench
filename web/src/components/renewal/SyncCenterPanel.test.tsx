@@ -506,4 +506,34 @@ describe('SyncCenterPanel', () => {
       expect(startRun).toHaveBeenCalledWith({ mode: 'incremental', categories: ['weekly_avg', 'plan_snapshot'] }),
     );
   });
+
+  it('本地已有历史数据时，巡检 chip 标注「历史已有数据，本次未记录」', async () => {
+    const fresh = {
+      items: [
+        {
+          category: 'ops_cashflow',
+          categoryLabel: '现金流快照',
+          source: 'BI',
+          cadence: '实时快照',
+          period: 'latest',
+          state: 'missing' as const,
+          lastRunId: null,
+          lastStatus: null,
+          lastAttemptAt: null,
+          lastSucceededAt: null,
+          rows: 0,
+          message: '历史同步已有数据（12 行，最近写入 2026-12-19T00:00:00Z），本次周期未记录',
+          localRows: 12,
+          localLatest: '2026-12-19T00:00:00Z',
+        },
+      ],
+      counts: { ok: 0, missing: 1, failed: 0, running: 0 },
+      missingCategories: ['ops_cashflow'],
+      generatedAt: '2026-12-20T00:00:00.000Z',
+    };
+    renderWithProviders(<SyncCenterPanel initial={center({ freshness: fresh })} />);
+    const panel = screen.getByTestId('sync-freshness');
+    expect(panel).toHaveTextContent('现金流快照 · 最新快照 · 历史已有数据，本次未记录');
+    expect(panel).toHaveTextContent('1 类待补齐');
+  });
 });

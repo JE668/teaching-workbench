@@ -424,7 +424,7 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
                   )}
                 >
                   {item.categoryLabel} · {item.cadence === '实时快照' ? '最新快照' : item.period} ·{' '}
-                  {item.state === 'failed' ? '上次失败' : '未同步'}
+                  {item.state === 'failed' ? '上次失败' : item.localRows ? '历史已有数据，本次未记录' : '未同步'}
                 </span>
               ))}
             </div>

@@ -77,6 +77,25 @@ test('新鲜度巡检按当前周期识别缺失、失败与成功，只看当�
   assert.equal(getSyncCenterStatus(5, 7).freshness.counts.failed >= 0, true);
 });
 
+test('本周期没有同步记录但本地已有历史数据时，巡检提示历史数据而不是「尚未执行」', () => {
+  const userId = 11;
+  renewalDb
+    .prepare(
+      "INSERT OR REPLACE INTO renewal_ops_cashflow_month (owner_id, stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at) VALUES (?, '2026-11', 100, 0, 100, 0, '2026-12-01T00:00:00.000Z')",
+    )
+    .run(userId);
+  try {
+    const freshness = getSyncFreshness(userId, now);
+    const item = freshness.items.find((row) => row.category === 'ops_cashflow');
+    assert.ok(item);
+    assert.equal(item.state, 'missing');
+    assert.equal(item.localRows, 1);
+    assert.match(item.message, /历史同步已有数据（1 行/);
+  } finally {
+    renewalDb.prepare('DELETE FROM renewal_ops_cashflow_month WHERE owner_id = ?').run(userId);
+  }
+});
+
 test('历史回填按 月 × 类别 与 周 × 类别 展开，不含实时快照', () => {
   const plan = planSyncTasks({ mode: 'backfill', monthsBack: 3, weekCount: 2 }, now);
   assert.deepEqual(plan.params.months, ['2026-12', '2026-11', '2026-10']);

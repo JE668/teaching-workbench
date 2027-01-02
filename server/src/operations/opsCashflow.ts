@@ -185,16 +185,17 @@ export function getOpsCashflow(ownerId = 1): OpsCashflowLive {
 
 /**
  * 拉取当前组织的完整月现金流快照并整体替换。
- * 请求失败会在写库前抛出，旧快照保留；成功但返回空行时如实清空。
+ * 请求失败会在写库前抛出，旧快照保留；成功但返回空行时也不动旧表（防止报表口径切换或权限变化把快照清空），返回 empty 由调用方标「跳过」。
  */
 export async function syncOpsCashflow(
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
   ownerId = 1,
-): Promise<{ rows: number; fetchedAt: string }> {
+): Promise<{ status: 'succeeded' | 'empty'; rows: number; fetchedAt: string }> {
   const raw = await fetcher(session, OPS_CASHFLOW_REPORT, { org_id: [session.orgId] }, []);
   const rows = mapCashflowRows(raw);
   const fetchedAt = new Date().toISOString();
+  if (rows.length === 0) return { status: 'empty', rows: 0, fetchedAt };
   const save = renewalDb.transaction(() => {
     renewalDb.prepare('DELETE FROM renewal_ops_cashflow_month WHERE owner_id = ?').run(ownerId);
     const insert = renewalDb.prepare(`
@@ -207,5 +208,5 @@ export async function syncOpsCashflow(
     }
   });
   save();
-  return { rows: rows.length, fetchedAt };
+  return { status: 'succeeded', rows: rows.length, fetchedAt };
 }

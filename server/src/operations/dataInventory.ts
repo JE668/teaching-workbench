@@ -300,7 +300,7 @@ function seeds(): ItemSeed[] {
       reportItem({
         key: 'subject_detail',
         label: '续科率科次明细',
-        source: 'BI / Excel',
+        source: 'BI',
         domain: 'renewal',
         table: 'renewal_subject_detail',
         note: '续科率标紫的底表；学生×科目粒度',
@@ -312,7 +312,7 @@ function seeds(): ItemSeed[] {
       reportItem({
         key: 'student_detail',
         label: '续生率学生明细',
-        source: 'BI / Excel',
+        source: 'BI',
         domain: 'renewal',
         table: 'renewal_student_detail',
         note: '续生标绿与续费分析的底表；一名学生一行',
@@ -369,7 +369,7 @@ function seeds(): ItemSeed[] {
       reportItem({
         key: 'deposit_coupon',
         label: '定金券明细',
-        source: 'BOSS / Excel',
+        source: 'BOSS',
         domain: 'performance',
         table: 'renewal_deposit_coupon',
         note: '预存转化与待收定金的底表；一张券一行',
@@ -1012,7 +1012,11 @@ function seeds(): ItemSeed[] {
       note: 'BOSS 全量学生名单（上课中 / 新签 / 停课 / 结课），在读学校分布的唯一学生来源',
       cadence: 'day',
       rowsSql: 'SELECT COUNT(*) FROM renewal_boss_student',
+      monthsSql: 'SELECT COUNT(DISTINCT substr(fetched_at,1,10)) FROM renewal_boss_student',
+      firstSql: 'SELECT MIN(substr(fetched_at,1,10)) FROM renewal_boss_student',
+      lastSql: 'SELECT MAX(substr(fetched_at,1,10)) FROM renewal_boss_student',
       latestSql: 'SELECT MAX(fetched_at) FROM renewal_boss_student',
+      unit: '日',
     });
   if (table('renewal_school_roster'))
     out.push({
