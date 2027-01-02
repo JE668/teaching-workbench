@@ -599,12 +599,15 @@ function recordSync(result: MetricSyncResult, ownerId = 1): void {
  */
 function syncCashflowSnapshot(
   def: MetricReportDef,
-  options: { months: string[]; reportId?: number | null; ownerId?: number },
+  options: { months: string[]; reportId?: number | null; today?: string; ownerId?: number },
   started: number,
 ): MetricSyncResult {
   const ownerId = options.ownerId ?? 1;
   const snapshot = getOpsCashflow(ownerId);
   const months = options.months.length > 0 ? options.months : [new Date().toISOString().slice(0, 7)];
+  const today = options.today ?? new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  const currentMonth = today.slice(0, 7);
+  const isCurrentMonth = months.length > 0 && months.every((m) => m === currentMonth);
   const byMonth = new Map(snapshot.rows.map((row) => [row.month, row]));
   const columnsUsed: Record<string, string> = {
     new_amount: '新签资金',
@@ -655,7 +658,9 @@ function syncCashflowSnapshot(
     missing: [],
     message:
       rowCount === 0
-        ? '本地月度现金流快照没有所选月份；先在数据接入页同步，通用指标不再向不返回列定义的 BI 报表取数'
+        ? isCurrentMonth
+          ? '本地月度现金流快照还没有当前月（' + months[0] + '）数据：现金流月报按月出数，月初属正常，稍后自动同步即可'
+          : '本地月度现金流快照没有所选月份；先在数据接入页同步，通用指标不再向不返回列定义的 BI 报表取数'
         : '已复用本地月度现金流快照 ' + rowCount + ' 个月（新签/续费资金与目标）；未重复请求 BI',
     fetchedAt: rowCount > 0 ? snapshot.fetchedAt : null,
     durationMs: Date.now() - started,

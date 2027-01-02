@@ -400,6 +400,25 @@ test('通用指标里的现金流只复用本地快照，不再问返回空列�
   assert.deepEqual(sync, { status: 'succeeded', rows: 1 });
 });
 
+test('现金流快照没有当前月时提示月初未出数，不让人以为同步坏了', async () => {
+  const reader: MetricReader = {
+    orgId: 'ORG_DEMO',
+    struct: async () => {
+      throw new Error('现金流指标不应再请求 /struct');
+    },
+    rows: async () => {
+      throw new Error('现金流指标不应再请求 /report');
+    },
+  };
+  const result = await syncMetricReport('cashflowOrgViewMon', reader, {
+    months: ['2034-03'],
+    today: '2034-03-02',
+  });
+  assert.equal(result.status, 'empty');
+  assert.match(result.message, /月初属正常/);
+  assert.match(result.message, /2034-03/);
+});
+
 test('周均指标逐组取周报：中心与科组事实分行保存，原始汇总整周归档', async () => {
   const reportId = ownedReport(7511);
   const seen: Array<{ code: string; select: Record<string, unknown> }> = [];
