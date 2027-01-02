@@ -69,6 +69,21 @@ test('看板就绪按当前账号与月份核对，区分部分就绪、缺失�
   assert.equal(getDataReadiness(month, 999).boards.find((x) => x.id === 'subject_rate')!.state, 'missing');
 });
 
+test('空月就绪项带出同步说明（月初未出数），不写死「该月无数据」', () => {
+  const uid = 91026;
+  const month = '2031-01';
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, rows, months, missing, message, fetched_at) VALUES (?, 'subjectGroupSaturationMon', '饱和度（科组·月）', 'empty', 0, '[\"2031-01\"]', '[]', 'subjectGroupSaturationMon：2031-01 是当前月，BI 月报还没出数（月初属正常，稍后自动同步即可）', '2031-01-02 09:00:00')",
+    )
+    .run(uid);
+  const asset = getDataReadiness(month, uid)
+    .boards.find((x) => x.id === 'service3s')!
+    .required.find((x) => x.key === 'subjectGroupSaturationMon')!;
+  assert.equal(asset.status, 'missing');
+  assert.match(asset.message ?? '', /是当前月，BI 月报还没出数/);
+});
+
 test('经营看板教学课次读取当前账号与月份的最新 BI 逐节考勤，不再依赖已退役的 Excel 课次表', () => {
   const uid = 91024;
   const month = '2031-02';

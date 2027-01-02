@@ -135,7 +135,7 @@ export function getDataReadiness(month: string, userId: number): DataReadiness {
         : m.syncStatus === 'never'
           ? '从未同步'
           : m.syncStatus === 'empty'
-            ? '该月无数据'
+            ? m.message || '该月无数据'
             : status === 'missing'
               ? '所选月份暂无事实数据'
               : m.missing.length > 0
