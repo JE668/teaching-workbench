@@ -67,6 +67,21 @@ function seedRoster(ownerId: number, school: string, counts: Record<number, numb
   for (const [index, count] of Object.entries(counts)) ins.run(ownerId, school, Number(index), count);
 }
 
+function seedMiniClass(
+  ownerId: number,
+  studentId: string,
+  name: string,
+  school: string,
+  grade: string,
+  status: string,
+) {
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_boss_mini_class_student (owner_id, student_id, student_name, school_name, grade_name, manager, student_status, product_name, class_name, subject_name) VALUES (?, ?, ?, ?, ?, '学管甲', ?, '小班', '示例班', '数学')",
+    )
+    .run(ownerId, studentId, name, school, grade, status);
+}
+
 function makeXlsx(rows: Array<[string, number | string, number | string]>): Promise<Uint8Array> {
   return (async () => {
     const wb = new ExcelJS.Workbook();
@@ -169,6 +184,38 @@ describe('在读学校分布', () => {
   });
 });
 
+describe('班课学生合并与产品筛选', () => {
+  test('班课在读学生按学生 ID 并入，支持全部/个性化/班课/个性化+班课筛选', () => {
+    const ownerId = 9003;
+    const reportId = seedReport(ownerId, '2026-12');
+    seedStudent(reportId, 'P1', '个性化甲', '示例中学', '初一', '在读', '学管甲');
+    seedStudent(reportId, 'X1', '双修丙', '另一中学', '高一', '在读', '学管乙');
+    seedStatus(ownerId, 'P1', '1对1');
+    seedStatus(ownerId, 'X1', '1对1');
+    // X1 既是 BI 个性化在读，又是 BOSS 小班在读；B1 只在 BOSS 小班名单里（纯班课）
+    seedMiniClass(ownerId, 'X1', '双修丙', '另一中学', '高一', '上课中');
+    seedMiniClass(ownerId, 'B1', '班课乙', '示例中学', '初二', '上课中');
+    seedMiniClass(ownerId, 'B2', '历史班课丁', '示例中学', '初二', '结课');
+
+    const all = getSchoolDistribution(ownerId, null, 'all');
+    assert.equal(all.totals.students, 3);
+    assert.equal(all.totals.product.classOnly, 1);
+    assert.equal(all.totals.product.personalizedAndClass, 1);
+    assert.equal(all.totals.product.oneOnOne, 1);
+    assert.equal(all.source.miniClass, true);
+    const productNames = all.byProduct.map((row) => row.product);
+    assert.ok(productNames.includes('班课'));
+    assert.ok(productNames.includes('个性化+班课'));
+
+    const personalized = getSchoolDistribution(ownerId, null, 'personalized');
+    assert.equal(personalized.totals.students, 2);
+    const classOnly = getSchoolDistribution(ownerId, null, 'class');
+    assert.equal(classOnly.totals.students, 2);
+    const both = getSchoolDistribution(ownerId, null, 'both');
+    assert.equal(both.totals.students, 1);
+    assert.equal(both.schools[0].school, '另一中学');
+  });
+});
 describe('在读学校分布接口', () => {
   test('未登录访问返回 401', async () => {
     const res = await req('GET', '/api/operations/school-distribution');

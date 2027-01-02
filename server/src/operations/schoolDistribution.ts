@@ -86,7 +86,7 @@ export interface SchoolRow {
   enrolled: number;
   byGrade: number[];
   segment: Record<Segment, number>;
-  product: { oneOnOne: number; oneToMany: number; both: number };
+  product: { oneOnOne: number; oneToMany: number; both: number; classOnly: number; personalizedAndClass: number };
   managers: number;
   roster: number | null;
   rosterByGrade: number[] | null;
@@ -126,7 +126,7 @@ export interface SchoolDistribution {
     largest: { school: string; students: number } | null;
     rosterTotal: number | null;
     penetration: number | null;
-    product: { oneOnOne: number; oneToMany: number };
+    product: { oneOnOne: number; oneToMany: number; both: number; classOnly: number; personalizedAndClass: number };
     status: { active: number; paused: number; pending: number };
   };
   byGrade: GradeRow[];
@@ -137,7 +137,7 @@ export interface SchoolDistribution {
   schools: SchoolRow[];
   roster: RosterInfo;
   boss: { matched: number; total: number; syncedAt: string | null };
-  source: { register: boolean; status: boolean; boss: boolean };
+  source: { register: boolean; status: boolean; boss: boolean; miniClass?: boolean };
 }
 
 function clean(value: string | null | undefined): string {
@@ -317,7 +317,13 @@ function round(value: number, digits = 4): number {
   return Math.round(value * f) / f;
 }
 
-export function getSchoolDistribution(userId: number, requestedReportId?: number | null): SchoolDistribution {
+export type ProductFilter = 'all' | 'personalized' | 'class' | 'both';
+
+export function getSchoolDistribution(
+  userId: number,
+  requestedReportId?: number | null,
+  productFilter: ProductFilter = 'all',
+): SchoolDistribution {
   const report = latestReportWithRegister(userId, requestedReportId);
   const register: RegisterRow[] = report
     ? (renewalDb
@@ -336,6 +342,23 @@ export function getSchoolDistribution(userId: number, requestedReportId?: number
 
   const roster = loadRoster(userId);
   const rosterSchools = new Set(roster.cells.keys());
+
+  // BOSS 小班（班课）在读学生：BI 在册学生明细只含个性化学生，班课学生单独从 BOSS 拉取。
+  const miniClassRows = userId
+    ? (renewalDb
+        .prepare(
+          "SELECT student_id, student_name, school_name, grade_name, student_status, manager FROM renewal_boss_mini_class_student WHERE owner_id = ? AND TRIM(COALESCE(student_status, '')) IN ('上课中', '新签', '在读')",
+        )
+        .all(userId) as Array<{
+        student_id: string;
+        student_name: string | null;
+        school_name: string | null;
+        grade_name: string | null;
+        student_status: string | null;
+        manager: string | null;
+      }>)
+    : [];
+  const miniClassIds = new Set(miniClassRows.map((r) => clean(r.student_id)).filter(Boolean));
 
   // 产品结构：BI 科目状态月快照（按学生 ID），取有数据的最近一个月
   const statusMonth =
@@ -402,18 +425,29 @@ export function getSchoolDistribution(userId: number, requestedReportId?: number
     perfByStudent.set(name, acc);
   }
 
-  // 按学校聚合
+  // 按学校聚合：个性化（BI 在册明细）+ 班课（BOSS 小班在读）按学生 ID 合并去重
   interface Acc {
     school: string;
     students: number;
     enrolled: number;
     byGrade: number[];
-    product: { oneOnOne: number; oneToMany: number; both: number };
+    product: { oneOnOne: number; oneToMany: number; both: number; classOnly: number; personalizedAndClass: number };
     managers: Set<string>;
     newAmount: number;
     renewAmount: number;
     refundAmount: number;
     matchedPerf: Set<string>;
+  }
+  interface MergedStudent {
+    id: string;
+    name: string;
+    school: string;
+    grade: string;
+    manager: string;
+    status: string;
+    personalized: boolean;
+    classActive: boolean;
+    products: Set<string>;
   }
   const bySchool = new Map<string, Acc>();
   const gradeTotal = new Array(GRADE_NAMES.length).fill(0);
@@ -423,18 +457,61 @@ export function getSchoolDistribution(userId: number, requestedReportId?: number
   const statusCount = { active: 0, paused: 0, pending: 0 };
   const managersAll = new Set<string>();
   const matchedNames = new Set<string>();
-  const seenStudents = new Set<string>();
   const seenSchoolGrade = new Set<string>();
 
+  const merged = new Map<string, MergedStudent>();
   for (const row of register) {
     const sid = clean(row.student_id);
-    if (!sid || seenStudents.has(sid)) continue;
-    seenStudents.add(sid);
-    const status = clean(row.student_status);
-    if (status === '在读') statusCount.active++;
-    else if (status === '停课') statusCount.paused++;
+    if (!sid || merged.has(sid)) continue;
+    merged.set(sid, {
+      id: sid,
+      name: clean(row.student_name),
+      school: normalizeSchoolName(row.school) || '未登记学校',
+      grade: clean(row.grade),
+      manager: clean(row.manager),
+      status: clean(row.student_status),
+      personalized: true,
+      classActive: miniClassIds.has(sid),
+      products: new Set(productByStudent.get(sid) ?? []),
+    });
+  }
+  for (const row of miniClassRows) {
+    const sid = clean(row.student_id);
+    if (!sid) continue;
+    const existing = merged.get(sid);
+    if (existing) {
+      existing.classActive = true;
+      if (!existing.school) existing.school = normalizeSchoolName(row.school_name) || '未登记学校';
+      if (!existing.grade) existing.grade = clean(row.grade_name);
+      if (!existing.manager) existing.manager = clean(row.manager);
+      if (!existing.name) existing.name = clean(row.student_name);
+    } else {
+      merged.set(sid, {
+        id: sid,
+        name: clean(row.student_name),
+        school: normalizeSchoolName(row.school_name) || '未登记学校',
+        grade: clean(row.grade_name),
+        manager: clean(row.manager),
+        status: clean(row.student_status) || '上课中',
+        personalized: false,
+        classActive: true,
+        products: new Set(),
+      });
+    }
+  }
+
+  for (const student of merged.values()) {
+    const inFilter =
+      productFilter === 'all' ||
+      (productFilter === 'personalized' && student.personalized) ||
+      (productFilter === 'class' && student.classActive) ||
+      (productFilter === 'both' && student.personalized && student.classActive);
+    if (!inFilter) continue;
+    const active = (student.personalized && student.status === '在读') || student.classActive;
+    if (active) statusCount.active++;
+    else if (student.status === '停课') statusCount.paused++;
     else statusCount.pending++;
-    const schoolKey = normalizeSchoolName(row.school) || '未登记学校';
+    const schoolKey = student.school || '未登记学校';
     let acc = bySchool.get(schoolKey);
     if (!acc) {
       acc = {
@@ -442,7 +519,7 @@ export function getSchoolDistribution(userId: number, requestedReportId?: number
         students: 0,
         enrolled: 0,
         byGrade: new Array(GRADE_NAMES.length).fill(0),
-        product: { oneOnOne: 0, oneToMany: 0, both: 0 },
+        product: { oneOnOne: 0, oneToMany: 0, both: 0, classOnly: 0, personalizedAndClass: 0 },
         managers: new Set<string>(),
         newAmount: 0,
         renewAmount: 0,
@@ -452,39 +529,38 @@ export function getSchoolDistribution(userId: number, requestedReportId?: number
       bySchool.set(schoolKey, acc);
     }
     acc.enrolled++;
-    const grade = clean(row.grade);
+    const grade = student.grade;
     const gi = (GRADE_NAMES as readonly string[]).indexOf(grade);
     const seg = segmentOfGrade(grade);
-    const active = status === '在读';
     if (active) {
       acc.students++;
       if (gi >= 0) acc.byGrade[gi]++;
       if (gi >= 0) gradeTotal[gi]++;
       if (seg) segmentTotal[seg]++;
     }
-    const manager = clean(row.manager);
+    const manager = student.manager;
     if (manager) {
       acc.managers.add(manager);
       managersAll.add(manager);
     }
-    const products = productByStudent.get(sid);
-    if (active && products && products.size > 0) {
-      if (products.size > 1) {
-        acc.product.both++;
-      } else if (products.has('1对多')) {
-        acc.product.oneToMany++;
-      } else {
-        acc.product.oneOnOne++;
+    if (active) {
+      const hasProducts = student.products.size > 0;
+      if (student.personalized && student.classActive && hasProducts) acc.product.personalizedAndClass++;
+      else if (student.classActive && !student.personalized) acc.product.classOnly++;
+      else if (hasProducts) {
+        if (student.products.size > 1) acc.product.both++;
+        else if (student.products.has('1对多')) acc.product.oneToMany++;
+        else acc.product.oneOnOne++;
       }
     }
-    const perf = perfByStudent.get(clean(row.student_name));
+    const perf = perfByStudent.get(student.name);
     // 业绩与产品结构都只统计在读学生，避免把停课/待开课算进学校分布口径
     if (active && perf) {
       acc.newAmount += perf.new;
       acc.renewAmount += perf.renew;
       acc.refundAmount += perf.refund;
-      acc.matchedPerf.add(clean(row.student_name));
-      matchedNames.add(clean(row.student_name));
+      acc.matchedPerf.add(student.name);
+      matchedNames.add(student.name);
     }
   }
 
@@ -555,18 +631,27 @@ export function getSchoolDistribution(userId: number, requestedReportId?: number
         : null,
   }));
 
-  // 产品结构：1对1 / 1对多 / 两者都有，按学生去重，占比合计 100%
-  const productTotalsReal = { oneOnOne: 0, oneToMany: 0, both: 0 };
+  // 产品结构：1对1 / 1对多 / 个性化（1对1与1对多都有）/ 班课 / 个性化+班课，按学生去重
+  const productTotalsReal = { oneOnOne: 0, oneToMany: 0, both: 0, classOnly: 0, personalizedAndClass: 0 };
   for (const row of schools) {
     productTotalsReal.oneOnOne += row.product.oneOnOne;
     productTotalsReal.oneToMany += row.product.oneToMany;
     productTotalsReal.both += row.product.both;
+    productTotalsReal.classOnly += row.product.classOnly;
+    productTotalsReal.personalizedAndClass += row.product.personalizedAndClass;
   }
-  const productTotal = productTotalsReal.oneOnOne + productTotalsReal.oneToMany + productTotalsReal.both;
+  const productTotal =
+    productTotalsReal.oneOnOne +
+    productTotalsReal.oneToMany +
+    productTotalsReal.both +
+    productTotalsReal.classOnly +
+    productTotalsReal.personalizedAndClass;
   const byProduct: ProductRow[] = [
     { product: '1对1', students: productTotalsReal.oneOnOne, share: 0 },
     { product: '1对多', students: productTotalsReal.oneToMany, share: 0 },
     { product: '两者都有', students: productTotalsReal.both, share: 0 },
+    { product: '班课', students: productTotalsReal.classOnly, share: 0 },
+    { product: '个性化+班课', students: productTotalsReal.personalizedAndClass, share: 0 },
   ];
   for (const row of byProduct) row.share = productTotal > 0 ? round(row.students / productTotal) : 0;
 
@@ -645,6 +730,11 @@ export function getSchoolDistribution(userId: number, requestedReportId?: number
       total: perfByStudent.size,
       syncedAt: perfSyncedAt,
     },
-    source: { register: register.length > 0, status: statusRows.length > 0, boss: perfRows.length > 0 },
+    source: {
+      register: register.length > 0,
+      status: statusRows.length > 0,
+      boss: perfRows.length > 0,
+      miniClass: miniClassRows.length > 0,
+    },
   };
 }

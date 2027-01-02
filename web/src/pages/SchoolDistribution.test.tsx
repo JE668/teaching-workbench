@@ -35,7 +35,7 @@ function makeDistribution(overrides: Partial<SchoolDistributionData> = {}): Scho
       largest: { school: '示例中学', students: 18 },
       rosterTotal: 300,
       penetration: 0.1,
-      product: { oneOnOne: 20, oneToMany: 5, both: 5 },
+      product: { oneOnOne: 20, oneToMany: 5, both: 5, classOnly: 0, personalizedAndClass: 0 },
       status: { active: 30, paused: 8, pending: 2 },
     },
     byGrade: [
@@ -65,7 +65,7 @@ function makeDistribution(overrides: Partial<SchoolDistributionData> = {}): Scho
         enrolled: 25,
         byGrade: [4, 6, 8],
         segment: { 小学: 0, 初中: 18, 高中: 0 },
-        product: { oneOnOne: 12, oneToMany: 3, both: 3 },
+        product: { oneOnOne: 12, oneToMany: 3, both: 3, classOnly: 0, personalizedAndClass: 0 },
         managers: 2,
         roster: 200,
         rosterByGrade: [50, 50, 100],
@@ -83,7 +83,7 @@ function makeDistribution(overrides: Partial<SchoolDistributionData> = {}): Scho
         enrolled: 15,
         byGrade: [4, 4, 4],
         segment: { 小学: 0, 初中: 12, 高中: 0 },
-        product: { oneOnOne: 8, oneToMany: 2, both: 2 },
+        product: { oneOnOne: 8, oneToMany: 2, both: 2, classOnly: 0, personalizedAndClass: 0 },
         managers: 1,
         roster: null,
         rosterByGrade: null,
@@ -173,5 +173,23 @@ describe('SchoolDistribution', () => {
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/已导入 1 所学校的在校生人数/)).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+
+  it('可快捷切换个性化/班课/个性化+班课筛选并带参请求', async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue(makeDistribution());
+    renderWithProviders(<SchoolDistribution />, { route: '/school-distribution' });
+    await screen.findByRole('heading', { name: '在读学校分布' });
+    expect(get).toHaveBeenCalledWith('/operations/school-distribution');
+
+    await user.click(screen.getByRole('button', { name: '班课学生' }));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith('/operations/school-distribution?product=class'));
+    expect(screen.getByRole('button', { name: '班课学生' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: '个性化+班课' }));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith('/operations/school-distribution?product=both'));
+
+    await user.click(screen.getByRole('button', { name: '个性化学生' }));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith('/operations/school-distribution?product=personalized'));
   });
 });

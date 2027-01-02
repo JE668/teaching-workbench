@@ -981,8 +981,10 @@ router.post('/sync-center/runs/:id/rollback', (req: AuthenticatedRequest, res) =
 router.get('/school-distribution', (req: AuthenticatedRequest, res) => {
   const raw = typeof req.query.reportId === 'string' ? Number(req.query.reportId) : undefined;
   const reportId = raw && Number.isInteger(raw) && raw > 0 ? raw : undefined;
+  const productRaw = typeof req.query.product === 'string' ? req.query.product : '';
+  const product = productRaw === 'personalized' || productRaw === 'class' || productRaw === 'both' ? productRaw : 'all';
   try {
-    res.json(getSchoolDistribution(req.userId!, reportId));
+    res.json(getSchoolDistribution(req.userId!, reportId, product));
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '在读学校分布读取失败');
     res.status(500).json({ error: '在读学校分布读取失败，请稍后重试' });

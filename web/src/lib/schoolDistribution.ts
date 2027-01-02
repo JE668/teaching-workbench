@@ -58,7 +58,7 @@ export interface SchoolRow {
   enrolled: number;
   byGrade: number[];
   segment: Record<Segment, number>;
-  product: { oneOnOne: number; oneToMany: number; both: number };
+  product: { oneOnOne: number; oneToMany: number; both: number; classOnly: number; personalizedAndClass: number };
   managers: number;
   roster: number | null;
   rosterByGrade: number[] | null;
@@ -94,7 +94,7 @@ export interface SchoolDistribution {
     largest: { school: string; students: number } | null;
     rosterTotal: number | null;
     penetration: number | null;
-    product: { oneOnOne: number; oneToMany: number; both: number };
+    product: { oneOnOne: number; oneToMany: number; both: number; classOnly: number; personalizedAndClass: number };
     status: { active: number; paused: number; pending: number };
   };
   byGrade: GradeRow[];
@@ -105,11 +105,19 @@ export interface SchoolDistribution {
   schools: SchoolRow[];
   roster: RosterInfo;
   boss: { matched: number; total: number; syncedAt: string | null };
-  source: { register: boolean; status: boolean; boss: boolean };
+  source: { register: boolean; status: boolean; boss: boolean; miniClass?: boolean };
 }
 
-export function fetchSchoolDistribution(reportId?: number | null): Promise<SchoolDistribution> {
-  const query = reportId ? '?reportId=' + reportId : '';
+export type ProductFilter = 'all' | 'personalized' | 'class' | 'both';
+
+export function fetchSchoolDistribution(
+  reportId?: number | null,
+  product: ProductFilter = 'all',
+): Promise<SchoolDistribution> {
+  const params = new URLSearchParams();
+  if (reportId) params.set('reportId', String(reportId));
+  if (product !== 'all') params.set('product', product);
+  const query = params.toString() ? '?' + params.toString() : '';
   return api.get<SchoolDistribution>('/operations/school-distribution' + query);
 }
 

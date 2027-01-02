@@ -1021,6 +1021,33 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     imported_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
     PRIMARY KEY (owner_id, school, grade_index)
   );
+
+  -- BOSS 小班（班课）在读学生名单。BI 在册学生明细只含个性化学生，
+  -- 班课学生从 BOSS 小班学生接口拉取，按学生 ID 与 BI 学生合并去重。
+  CREATE TABLE IF NOT EXISTS renewal_boss_mini_class_student (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    student_id TEXT NOT NULL,
+    student_name TEXT NOT NULL,
+    school_name TEXT,
+    grade_name TEXT,
+    student_grade_name TEXT,
+    manager TEXT,
+    campus TEXT,
+    product_name TEXT,
+    class_name TEXT,
+    subject_name TEXT,
+    teacher_name TEXT,
+    student_status TEXT,
+    mini_class_status TEXT,
+    mini_class_student_status TEXT,
+    remaining_hour REAL,
+    start_date TEXT,
+    fetched_at TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_boss_mini_class_owner ON renewal_boss_mini_class_student(owner_id);
+  CREATE INDEX IF NOT EXISTS idx_boss_mini_class_student ON renewal_boss_mini_class_student(owner_id, student_id);
   `;
   // 停课事件的主键要带 product_type：同一学生同一科目同一天可以同时停 1对1 和 1对多
   // （2026-12 黄俊玮 物理 12-04 就是两条），少了它 INSERT OR REPLACE 会把一条吃掉，

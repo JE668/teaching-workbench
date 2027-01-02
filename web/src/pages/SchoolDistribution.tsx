@@ -18,11 +18,21 @@ import {
   type SchoolDistribution as SchoolDistributionData,
   type SchoolRow,
   type Segment,
+  type ProductFilter,
 } from '../lib/schoolDistribution';
 
 const BRAND = '#6366f1';
 const EMERALD = '#10b981';
 const AMBER = '#f59e0b';
+const SKY = '#0ea5e9';
+const ROSE = '#f43f5e';
+
+const PRODUCT_FILTERS: Array<{ value: ProductFilter; label: string }> = [
+  { value: 'all', label: '全部学生' },
+  { value: 'personalized', label: '个性化学生' },
+  { value: 'class', label: '班课学生' },
+  { value: 'both', label: '个性化+班课' },
+];
 
 type SortKey = 'students' | 'penetration' | 'netAmount' | 'school';
 
@@ -94,7 +104,7 @@ function ParetoChart({ points, total }: { points: SchoolDistributionData['pareto
           <title>{p.school + ' · 累计 ' + p.cumulative + ' 人 · ' + formatPercent(p.cumulativeShare)}</title>
         </circle>
       ))}
-      {[0, Math.floor((points.length - 1) / 2), points.length - 1].map((i) => (
+      {[...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])].map((i) => (
         <text
           key={i}
           x={x(i)}
@@ -119,20 +129,24 @@ export default function SchoolDistribution() {
   const [reload, setReload] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [segment, setSegment] = useState<'全部' | Segment>('全部');
+  const [product, setProduct] = useState<ProductFilter>('all');
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('students');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const fileRef = useRef<HTMLInputElement | null>(null);
   const isAdmin = user?.role === 'admin';
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    fetchSchoolDistribution()
-      .then((res) => setData(res))
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : '在读学校分布读取失败'))
-      .finally(() => setLoading(false));
-  }, []);
+  const load = useCallback(
+    (filter: ProductFilter = product) => {
+      setLoading(true);
+      setError(null);
+      fetchSchoolDistribution(null, filter)
+        .then((res) => setData(res))
+        .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : '在读学校分布读取失败'))
+        .finally(() => setLoading(false));
+    },
+    [product],
+  );
 
   useEffect(() => {
     load();
@@ -236,7 +250,7 @@ export default function SchoolDistribution() {
   const productData = data.byProduct.map((p, i) => ({
     label: p.product,
     value: p.students,
-    color: [BRAND, EMERALD, AMBER][i % 3],
+    color: [BRAND, EMERALD, AMBER, SKY, ROSE][i % 5],
   }));
   const productTotal = productData.reduce((s, p) => s + p.value, 0);
 
@@ -249,16 +263,14 @@ export default function SchoolDistribution() {
             {data.month ? data.month + ' 批次' : '最新批次'}
             {data.snapshotDate ? ' · 快照 ' + data.snapshotDate : ''}
             {totals.status
-              ? ' · 在册 ' +
-                formatNumber(totals.enrolled) +
-                ' 人（在读 ' +
+              ? ' · 在读 ' +
                 formatNumber(totals.status.active) +
                 ' / 停课 ' +
                 formatNumber(totals.status.paused) +
                 ' / 待开课 ' +
-                formatNumber(totals.status.pending) +
-                '）'
+                formatNumber(totals.status.pending)
               : ''}
+            {data.source.miniClass ? ' · 含 BOSS 小班在读' : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -290,6 +302,25 @@ export default function SchoolDistribution() {
             aria-label="选择在校生人数 Excel"
           />
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="按产品筛选">
+        {PRODUCT_FILTERS.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            aria-pressed={product === item.value}
+            onClick={() => setProduct(item.value)}
+            className={cn(
+              'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors',
+              product === item.value
+                ? 'border-brand-500 bg-brand-500 text-white shadow-soft'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
@@ -357,7 +388,10 @@ export default function SchoolDistribution() {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="在读产品结构" description="来自 BI 科目状态月快照，按学生 ID 去重（在读学生）" />
+          <CardHeader
+            title="在读产品结构"
+            description="BI 在册学生（个性化）+ BOSS 小班名单，按学生 ID 去重（在读学生）"
+          />
           <CardBody>
             <Donut
               data={productData}
@@ -366,7 +400,7 @@ export default function SchoolDistribution() {
               formatValue={formatNumber}
             />
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-              同一学生同时有 1 对 1 与 1 对多时计入「两者都有」
+              同一学生同时有 1 对 1 与 1 对多时计入「两者都有」；同时在个性化与 BOSS 小班在读的计入「个性化+班课」
             </p>
           </CardBody>
         </Card>
@@ -609,9 +643,10 @@ export default function SchoolDistribution() {
             </p>
           )}
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            口径：在读学生 = BI 在册学生明细里状态为「在读」的学生（按学生 ID 去重）；产品结构 = BI 科目状态月快照；业绩
-            = BOSS 个人业绩按姓名匹配，匹配率 {formatNumber(data.boss.matched)} / {formatNumber(data.boss.total)}
-            ；头部集中度 = 前 10% 学校占比；规模分层按每校在读人数。
+            口径：在读学生 = BI 在册学生明细（个性化，状态「在读」）与 BOSS 小班在读名单（上课中/新签/在读）按学生 ID
+            合并去重； 产品结构 = BI 科目状态月快照 + BOSS 小班名单；业绩 = BOSS 个人业绩按姓名匹配，匹配率{' '}
+            {formatNumber(data.boss.matched)} / {formatNumber(data.boss.total)}；头部集中度 = 前 10%
+            学校占比；规模分层按每校在读人数。
           </p>
         </CardBody>
       </Card>

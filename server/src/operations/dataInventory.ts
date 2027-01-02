@@ -939,6 +939,18 @@ function seeds(): ItemSeed[] {
       rowsSql: 'SELECT COUNT(*) FROM renewal_action_followup',
       latestSql: 'SELECT MAX(updated_at) FROM renewal_action_followup',
     });
+  if (table('renewal_boss_mini_class_student'))
+    out.push({
+      key: 'boss_mini_class_student',
+      label: 'BOSS 小班学生名单',
+      source: 'BOSS',
+      domain: 'renewal',
+      table: 'renewal_boss_mini_class_student',
+      note: 'BOSS 小班在读学生名单，在读学校分布按学生 ID 合并个性化学生',
+      cadence: 'day',
+      rowsSql: 'SELECT COUNT(*) FROM renewal_boss_mini_class_student',
+      latestSql: 'SELECT MAX(fetched_at) FROM renewal_boss_mini_class_student',
+    });
   if (table('renewal_school_roster'))
     out.push({
       key: 'school_roster',
@@ -986,6 +998,7 @@ const DIRECT_OWNER_COLUMN: Record<string, string> = {
   renewal_action_followup: 'user_id',
   renewal_manager_target: 'user_id',
   renewal_school_roster: 'owner_id',
+  renewal_boss_mini_class_student: 'owner_id',
 };
 const REPORT_OWNED_TABLES = new Set([
   'renewal_subject_detail',

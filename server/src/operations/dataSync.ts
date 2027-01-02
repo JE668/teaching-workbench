@@ -2,6 +2,7 @@ import { log } from '../utils/logger.js';
 import { latestReportId } from '../renewal/renewalService.js';
 import { runBiSync } from '../renewal/biSync.js';
 import { runBossSync } from '../renewal/bossSync.js';
+import { syncBossMiniClassStudents } from './schoolMiniClass.js';
 import {
   fetchDimensionDefault,
   fetchDimensionOptions,
@@ -179,6 +180,8 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
   }
   if (key === 'boss') {
     const result = await runBossSync(userId, { statMonth: month });
+    // 业绩同步后顺带刷新小班在读学生名单（供在读学校分布按学生 ID 合并），失败不阻断业绩结果
+    const mini = await syncBossMiniClassStudents(userId);
     if (result.status === 'succeeded') {
       return {
         status: 'succeeded',
@@ -188,7 +191,9 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
           ' 条业绩 · ' +
           result.depositRows +
           ' 条预存券 · ¥' +
-          Math.round(result.totalAmount).toLocaleString('zh-CN'),
+          Math.round(result.totalAmount).toLocaleString('zh-CN') +
+          ' · 小班学生 ' +
+          mini.rows,
       };
     }
     if (result.status === 'empty')
