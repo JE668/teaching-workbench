@@ -82,14 +82,14 @@ describe('SourceStrip 三源状态', () => {
     expect(await screen.findByText('BI 续费底表')).toBeInTheDocument();
     expect(screen.getByText('BOSS 个人业绩')).toBeInTheDocument();
     expect(screen.getByText('教学平台 3S')).toBeInTheDocument();
-    expect(screen.queryByText(/去数据同步中心/)).toBeNull();
+    expect(screen.queryByText(/去数据同步/)).toBeNull();
   });
 
   it('缺 teaching：点名这块没同步，并给补齐入口', async () => {
     sourcesMock.mockResolvedValue(reply({ complete: false, teaching: 'empty' }));
     renderStrip();
     expect(await screen.findByText(/这个月还没同步/)).toBeInTheDocument();
-    expect(screen.getByText(/去数据同步中心/)).toBeInTheDocument();
+    expect(screen.getByText(/去数据同步/)).toBeInTheDocument();
   });
 
   it('自动同步没跑过但库里有 Excel 数，状态条说「库里 N 行」', async () => {

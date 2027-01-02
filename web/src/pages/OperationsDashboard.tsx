@@ -340,8 +340,8 @@ export default function OperationsDashboard() {
           <span>
             现在看的是 {currentReport?.statMonth || '上一次批次'}
             {currentReport?.uploadedAt ? '（' + currentReport.uploadedAt.slice(5, 10) + ' 上传）' : ''}。 到{' '}
-            <Link to="/renewal/upload" className="font-medium underline">
-              数据同步中心
+            <Link to="/data-governance?view=sync" className="font-medium underline">
+              数据同步
             </Link>{' '}
             登录并同步 {thisMonth} 的 BI 数据。
           </span>
@@ -418,8 +418,8 @@ export default function OperationsDashboard() {
               ) : (
                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-500">
                   排课与断档要按批次算：请先到{' '}
-                  <Link to="/renewal/upload" className="font-medium text-brand-600 underline">
-                    数据同步中心
+                  <Link to="/data-governance?view=sync" className="font-medium text-brand-600 underline">
+                    数据同步
                   </Link>{' '}
                   同步最新一批 BI 数据
                 </div>
@@ -453,8 +453,8 @@ export default function OperationsDashboard() {
           {needsOverview && !error && !loading && reports.length === 0 && (
             <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
               还没有可用的批次：请先到{' '}
-              <Link to="/renewal/upload" className="font-medium text-brand-600 underline">
-                数据同步中心
+              <Link to="/data-governance?view=sync" className="font-medium text-brand-600 underline">
+                数据同步
               </Link>{' '}
               登录并同步 BI 数据
             </div>

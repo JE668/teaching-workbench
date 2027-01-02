@@ -53,7 +53,6 @@ const ReportEdit = lazy(() => import('./pages/ReportEdit'));
 const AiMetrics = lazy(() => import('./pages/AiMetrics'));
 const RenewalDashboard = lazy(() => import('./pages/RenewalDashboard'));
 const ScheduleView = lazy(() => import('./pages/ScheduleView'));
-const DataSync = lazy(() => import('./pages/DataSync'));
 const OperationsDashboard = lazy(() => import('./pages/OperationsDashboard'));
 const ManagerDashboard = lazy(() => import('./pages/ManagerDashboard'));
 const DataGovernance = lazy(() => import('./pages/DataGovernance'));
@@ -156,7 +155,8 @@ function AppRoutes() {
           <Route path="knowledge" element={<KnowledgeBase />} />
           <Route path="ai-metrics" element={<AiMetrics />} />
           <Route path="renewal" element={<RenewalDashboard />} />
-          <Route path="renewal/upload" element={<DataSync />} />
+          {/* 旧的数据同步入口：统一跳到「数据与口径 → 数据同步」，保留地址兼容 */}
+          <Route path="renewal/upload" element={<Navigate to="/data-governance?view=sync" replace />} />
           <Route path="schedule" element={<ScheduleView />} />
           <Route path="operations" element={<OperationsDashboard />} />
           <Route path="manager-dashboard" element={<ManagerDashboard />} />

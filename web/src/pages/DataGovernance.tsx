@@ -7,6 +7,7 @@ import ViewLoading from '../components/ui/ViewLoading';
 import DataHubPanel from '../components/renewal/DataHubPanel';
 import { fetchDataHubStatus } from '../lib/operations';
 import type { DataHubStatus } from '../lib/operations';
+import type { DateScope } from '../components/operations/TeachingBreakdown';
 
 /** 数据与口径：数据同步、口径对账、教学服务 3S 与数据健康度统一收拢到这一个一级页面。 */
 const loadReconciliationCenterView = () => import('../components/operations/ReconciliationCenterView');
@@ -229,6 +230,8 @@ export default function DataGovernance() {
   const active = VIEWS.find((item) => item.key === view) ?? VIEWS[0];
   const [reportId, setReportId] = useState<number | null>(null);
   const [month, setMonth] = useState<string | null>(searchParams.get('month'));
+  const initialModel = searchParams.get('model');
+  const initialScope = searchParams.get('scope') as DateScope | null;
 
   const selectView = (next: GovernanceView) => {
     const params = new URLSearchParams(searchParams);
@@ -290,7 +293,14 @@ export default function DataGovernance() {
           {view === 'reconciliation' && (
             <ReconciliationCenterView reportId={reportId} initialMonth={month} onMonthChange={setMonth} />
           )}
-          {view === 'service3s' && <Service3SView initialMonth={month} onMonthChange={setMonth} />}
+          {view === 'service3s' && (
+            <Service3SView
+              initialMonth={month}
+              onMonthChange={setMonth}
+              initialModel={initialModel}
+              initialScope={initialScope}
+            />
+          )}
           {view === 'health' && <HealthPanel />}
         </Suspense>
       </div>

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import ManagerLedgerView, { LEDGER_CSV_COLUMNS } from './ManagerLedgerView';
 import { downloadCsv } from '../../lib/exportCsv';
 import {
@@ -389,13 +390,17 @@ describe('ManagerLedgerView 学管综合台账', () => {
   it('没有台账给出下一步，读取失败可重试', async () => {
     const user = userEvent.setup();
     vi.mocked(fetchManagerLedger).mockRejectedValueOnce(new Error('数据库暂不可用'));
-    render(<ManagerLedgerView />);
+    render(
+      <MemoryRouter>
+        <ManagerLedgerView />
+      </MemoryRouter>,
+    );
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('数据库暂不可用')).toBeTruthy();
     vi.mocked(fetchManagerLedger).mockResolvedValueOnce(null);
     await user.click(screen.getByRole('button', { name: '重试' }));
     expect(await screen.findByText('还没有可用的学管台账')).toBeTruthy();
-    expect(screen.getByText(/先导入当月的续生率学生明细/)).toBeTruthy();
+    expect(screen.getByText(/到「数据同步」更新当月的续生率学生明细/)).toBeTruthy();
     await waitFor(() => expect(fetchManagerLedger).toHaveBeenCalledTimes(2));
   });
 

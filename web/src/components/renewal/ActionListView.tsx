@@ -652,7 +652,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
             这一页只有续费动作。上周的课堂反馈、阶段测试、个辅方案、课前备课还欠多少，去教学服务待办看。
           </p>
           <Link
-            to="/operations?view=service3s&scope=lastweek"
+            to="/data-governance?view=service3s&scope=lastweek"
             className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300"
           >
             看教学服务待办

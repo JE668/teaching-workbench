@@ -289,7 +289,7 @@ export default function ManagerDashboard() {
             ledgerMode === 'renewal' &&
             (reportId === null ? (
               <Card>
-                <EmptyState title="还没有续费数据批次" description="请先到数据同步中心同步 BI 数据。" />
+                <EmptyState title="还没有续费数据批次" description="请先到「数据与口径 → 数据同步」同步 BI 数据。" />
               </Card>
             ) : (
               <RenewalLedgerView reportId={reportId} />
@@ -300,7 +300,7 @@ export default function ManagerDashboard() {
           {view === 'paused' &&
             (reportId === null ? (
               <Card>
-                <EmptyState title="还没有续费数据批次" description="请先到数据同步中心同步 BI 数据。" />
+                <EmptyState title="还没有续费数据批次" description="请先到「数据与口径 → 数据同步」同步 BI 数据。" />
               </Card>
             ) : (
               <PausedStudentsView reportId={reportId} freshness={undefined} initialManager={null} />
@@ -308,7 +308,7 @@ export default function ManagerDashboard() {
           {view === 'window' &&
             (reportId === null ? (
               <Card>
-                <EmptyState title="还没有续费数据批次" description="请先到数据同步中心同步 BI 数据。" />
+                <EmptyState title="还没有续费数据批次" description="请先到「数据与口径 → 数据同步」同步 BI 数据。" />
               </Card>
             ) : windowLoading ? (
               <ViewLoading label="续费窗口" />
@@ -322,7 +322,7 @@ export default function ManagerDashboard() {
           {view === 'radar' &&
             (reportId === null ? (
               <Card>
-                <EmptyState title="还没有续费数据批次" description="请先到数据同步中心同步 BI 数据。" />
+                <EmptyState title="还没有续费数据批次" description="请先到「数据与口径 → 数据同步」同步 BI 数据。" />
               </Card>
             ) : (
               <ChurnRadarPanel reportId={reportId} />

@@ -420,7 +420,7 @@ describe('OperationsDashboard', () => {
     expect(await screen.findByText('当月饱和度')).toBeInTheDocument();
     expect(screen.getByText(/排课与断档要按批次算/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /同步数据/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: '数据同步中心' })[0]).toHaveAttribute('href', '/renewal/upload');
+    expect(screen.getAllByRole('link', { name: '数据同步' })[0]).toHaveAttribute('href', '/data-governance?view=sync');
   });
 
   it('批次列表里既有上月又有当月时，默认选当月，不选最新上传的那条', async () => {
@@ -450,7 +450,7 @@ describe('OperationsDashboard', () => {
     expect(screen.getByRole('option', { name: /12 月 · 当月|2026-12 · 当月/ })).toBeInTheDocument();
   });
 
-  it('当月还没有批次时给一条提示，指向数据同步中心', async () => {
+  it('当月还没有批次时给一条提示，指向数据同步', async () => {
     get.mockImplementation((path: string) => {
       if (path.startsWith('/renewal/reports')) {
         return Promise.resolve({

@@ -214,7 +214,7 @@ export default function GrowthBoard({ initialMonth }: { initialMonth?: string | 
         </div>
         {data.source === 'none' && (
           <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
-            还没有业绩数据：请先到数据同步中心同步 BOSS 业绩快照。
+            还没有业绩数据：请先到「数据与口径 → 数据同步」同步 BOSS 业绩快照。
           </p>
         )}
       </Card>

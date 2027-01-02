@@ -212,7 +212,7 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
           )
         ) : (
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            还没有批次：去「续费数据接入」传一份当月表，或者先在经营看板点一次同步。
+            还没有批次：去「数据同步」更新当月数据，或者先在经营看板点一次同步。
           </p>
         )}
       </CardBody>

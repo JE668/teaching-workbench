@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { cn } from '../../lib/utils';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import { fetchManagerLedger, type ManagerLedger, type ManagerLedgerStudent } from '../../lib/operations';
@@ -328,8 +329,14 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 px-4 py-10 text-center dark:border-slate-700 dark:bg-slate-900/40">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-200">还没有可用的学管台账</p>
           <p className="mx-auto mt-2 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">
-            先导入当月的续生率学生明细、在册余额与预排课消快照。系统选你最新一个同时有在册学生或科目余额的批次，不需要再选一次。
+            到「数据同步」更新当月的续生率学生明细、在册余额与预排课消快照。系统会选你最新一个同时有在册学生或科目余额的批次，不需要再选一次。
           </p>
+          <Link
+            to="/data-governance?view=sync"
+            className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300"
+          >
+            去数据同步
+          </Link>
         </div>
       )}
 

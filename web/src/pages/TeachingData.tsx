@@ -55,7 +55,7 @@ export default function TeachingData() {
     };
   }, []);
 
-  // 登录只在数据同步中心完成；本页只读工作台保存的共享会话，用于手动提取。
+  // 登录只在数据同步完成；本页只读工作台保存的共享会话，用于手动提取。
   const connected = sharedSession;
 
   async function extract() {
@@ -167,9 +167,9 @@ export default function TeachingData() {
       {!connected && (
         <Card>
           <CardBody className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600 dark:text-slate-300">
-            <span>教学平台登录已统一到数据同步中心；这里不再单独登录，登录后回到本页设置条件并提取。</span>
+            <span>教学平台登录已统一到「数据与口径 → 数据同步」；这里不再单独登录，登录后回到本页设置条件并提取。</span>
             <Link
-              to="/renewal/upload"
+              to="/data-governance?view=sync"
               className="rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white hover:bg-brand-700"
             >
               去数据同步

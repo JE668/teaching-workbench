@@ -240,7 +240,7 @@ export default function CashflowTrendCard() {
 
         {history.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-            暂无现金流月表快照。请先到数据同步中心同步 BI 经营指标。
+            暂无现金流月表快照。请先到「数据与口径 → 数据同步」同步 BI 经营指标。
           </p>
         ) : (
           <>

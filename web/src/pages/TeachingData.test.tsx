@@ -88,8 +88,8 @@ describe('TeachingData', () => {
       path === '/operations/teaching/session' ? { saved: false } : CONFIG,
     );
     renderWithProviders(<TeachingData />);
-    await screen.findByText(/教学平台登录已统一到数据同步中心/);
-    expect(screen.getByRole('link', { name: '去数据同步' })).toHaveAttribute('href', '/renewal/upload');
+    await screen.findByText(/教学平台登录已统一到/);
+    expect(screen.getByRole('link', { name: '去数据同步' })).toHaveAttribute('href', '/data-governance?view=sync');
     expect(screen.queryByLabelText(/教学平台账号|教学平台密码|教学平台 Token/)).not.toBeInTheDocument();
     // 页面只读共享会话；未登录时后台判定后才能提取，数据同步入口独立负责登录。
     expect(getMock).toHaveBeenCalledWith('/operations/teaching/session');

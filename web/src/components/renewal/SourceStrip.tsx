@@ -108,10 +108,10 @@ export default function SourceStrip({ month, refreshKey }: { month: string | nul
       })}
       {!data.complete && (
         <Link
-          to="/renewal/upload"
+          to="/data-governance?view=sync"
           className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300"
         >
-          去数据同步中心 →
+          去数据同步 →
         </Link>
       )}
     </div>

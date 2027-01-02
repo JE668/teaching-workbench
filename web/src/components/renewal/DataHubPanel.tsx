@@ -202,7 +202,7 @@ export default function DataHubPanel({ onChanged }: Props) {
   return (
     <Card className="overflow-hidden">
       <CardHeader
-        title="数据接入中心"
+        title="数据同步"
         description="BI、BOSS、教学平台共用一次数据平台账号登录；登录后自动把数据同步进本地库，下面就是库里现在有什么。"
         icon={<Database className="h-5 w-5 text-brand-600" />}
         action={
