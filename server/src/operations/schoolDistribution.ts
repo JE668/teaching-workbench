@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { renewalDb } from '../renewal/db.js';
-import { isBossStudentActive, readBossStudentSnapshot } from './schoolBossStudent.js';
+import { readBossStudentSnapshot } from './schoolBossStudent.js';
 
 /**
  * 在读学校分布：独立看板，回答「我们的学生在哪些学校、哪些年级、哪个学段」。
