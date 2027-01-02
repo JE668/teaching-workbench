@@ -1,11 +1,13 @@
 import ExcelJS from 'exceljs';
 import { renewalDb } from '../renewal/db.js';
+import { isBossStudentActive, readBossStudentSnapshot } from './schoolBossStudent.js';
 
 /**
  * 在读学校分布：独立看板，回答「我们的学生在哪些学校、哪些年级、哪个学段」。
  *
  * 口径（用户确认）：
- * - 学生与学校信息只来自 BI 在册学生明细（renewal_student_register），按 student_id 关联；
+ * - 学生名单、学校、年级、学管、产品状态统一来自 BOSS 学生名单（renewal_boss_student），
+ *   按 student_id 关联；BI 在册学生明细（renewal_student_register）不再作为学生来源；
  * - 产品结构来自 BI 科目状态月快照（renewal_subject_status_month），按 student_id 关联；
  * - 业绩来自 BOSS 个人业绩（renewal_live_perf），BOSS 只有学生姓名没有学号，
  *   所以只能按姓名与在册学生对上，匹配率单独标注；
@@ -127,7 +129,7 @@ export interface SchoolDistribution {
     rosterTotal: number | null;
     penetration: number | null;
     product: { oneOnOne: number; oneToMany: number; both: number; classOnly: number; personalizedAndClass: number };
-    status: { active: number; paused: number; pending: number };
+    status: { active: number; paused: number; finished: number };
   };
   byGrade: GradeRow[];
   bySegment: SegmentRow[];
@@ -137,7 +139,7 @@ export interface SchoolDistribution {
   schools: SchoolRow[];
   roster: RosterInfo;
   boss: { matched: number; total: number; syncedAt: string | null };
-  source: { register: boolean; status: boolean; boss: boolean; miniClass?: boolean };
+  source: { register: boolean; status: boolean; boss: boolean; bossStudent: boolean; miniClass?: boolean };
 }
 
 function clean(value: string | null | undefined): string {
@@ -343,22 +345,16 @@ export function getSchoolDistribution(
   const roster = loadRoster(userId);
   const rosterSchools = new Set(roster.cells.keys());
 
-  // BOSS 小班（班课）在读学生：BI 在册学生明细只含个性化学生，班课学生单独从 BOSS 拉取。
-  const miniClassRows = userId
-    ? (renewalDb
-        .prepare(
-          "SELECT student_id, student_name, school_name, grade_name, student_status, manager FROM renewal_boss_mini_class_student WHERE owner_id = ? AND TRIM(COALESCE(student_status, '')) IN ('上课中', '新签', '在读')",
-        )
-        .all(userId) as Array<{
-        student_id: string;
-        student_name: string | null;
-        school_name: string | null;
-        grade_name: string | null;
-        student_status: string | null;
-        manager: string | null;
-      }>)
-    : [];
-  const miniClassIds = new Set(miniClassRows.map((r) => clean(r.student_id)).filter(Boolean));
+  // BOSS 学生名单：在读学校分布的唯一学生来源（学校 / 年级 / 学管 / 状态都来自这里）。
+  // BI 在册学生明细（register）只用于按学生 ID 补全学管（BOSS 学生列表里学管字段多为空），
+  // 不再作为学生名单来源。
+  const bossStudents = userId ? (readBossStudentSnapshot(userId)?.rows ?? []) : [];
+  const registerManagerById = new Map<string, string>();
+  for (const row of register) {
+    const sid = clean(row.student_id);
+    const manager = clean(row.manager);
+    if (sid && manager) registerManagerById.set(sid, manager);
+  }
 
   // 产品结构：BI 科目状态月快照（按学生 ID），取有数据的最近一个月
   const statusMonth =
@@ -425,7 +421,7 @@ export function getSchoolDistribution(
     perfByStudent.set(name, acc);
   }
 
-  // 按学校聚合：个性化（BI 在册明细）+ 班课（BOSS 小班在读）按学生 ID 合并去重
+  // 按学校聚合：学生名单统一来自 BOSS（个性化 + 班课都在同一份名单里，按学生 ID 去重）
   interface Acc {
     school: string;
     students: number;
@@ -454,50 +450,28 @@ export function getSchoolDistribution(
   const gradeRoster = new Array(GRADE_NAMES.length).fill(0);
   const segmentTotal: Record<Segment, number> = { 小学: 0, 初中: 0, 高中: 0 };
   const segmentRoster: Record<Segment, number> = { 小学: 0, 初中: 0, 高中: 0 };
-  const statusCount = { active: 0, paused: 0, pending: 0 };
+  const statusCount = { active: 0, paused: 0, finished: 0 };
   const managersAll = new Set<string>();
   const matchedNames = new Set<string>();
   const seenSchoolGrade = new Set<string>();
 
   const merged = new Map<string, MergedStudent>();
-  for (const row of register) {
-    const sid = clean(row.student_id);
+  for (const row of bossStudents) {
+    const sid = clean(row.studentId);
     if (!sid || merged.has(sid)) continue;
+    const products = new Set(productByStudent.get(sid) ?? []);
+    const personalized = row.personalized || products.size > 0;
     merged.set(sid, {
       id: sid,
-      name: clean(row.student_name),
-      school: normalizeSchoolName(row.school) || '未登记学校',
-      grade: clean(row.grade),
-      manager: clean(row.manager),
-      status: clean(row.student_status),
-      personalized: true,
-      classActive: miniClassIds.has(sid),
-      products: new Set(productByStudent.get(sid) ?? []),
+      name: clean(row.studentName),
+      school: normalizeSchoolName(row.schoolName) || '未登记学校',
+      grade: clean(row.gradeName),
+      manager: clean(row.manager) || registerManagerById.get(sid) || '',
+      status: clean(row.statusLabel) || clean(row.status),
+      personalized,
+      classActive: row.classActive,
+      products,
     });
-  }
-  for (const row of miniClassRows) {
-    const sid = clean(row.student_id);
-    if (!sid) continue;
-    const existing = merged.get(sid);
-    if (existing) {
-      existing.classActive = true;
-      if (!existing.school) existing.school = normalizeSchoolName(row.school_name) || '未登记学校';
-      if (!existing.grade) existing.grade = clean(row.grade_name);
-      if (!existing.manager) existing.manager = clean(row.manager);
-      if (!existing.name) existing.name = clean(row.student_name);
-    } else {
-      merged.set(sid, {
-        id: sid,
-        name: clean(row.student_name),
-        school: normalizeSchoolName(row.school_name) || '未登记学校',
-        grade: clean(row.grade_name),
-        manager: clean(row.manager),
-        status: clean(row.student_status) || '上课中',
-        personalized: false,
-        classActive: true,
-        products: new Set(),
-      });
-    }
   }
 
   for (const student of merged.values()) {
@@ -507,10 +481,11 @@ export function getSchoolDistribution(
       (productFilter === 'class' && student.classActive) ||
       (productFilter === 'both' && student.personalized && student.classActive);
     if (!inFilter) continue;
-    const active = (student.personalized && student.status === '在读') || student.classActive;
+    // 在读 = BOSS 学生主状态为上课中 / 新签；停课 / 结课不进在读口径
+    const active = student.status === '上课中' || student.status === '新签';
     if (active) statusCount.active++;
     else if (student.status === '停课') statusCount.paused++;
-    else statusCount.pending++;
+    else statusCount.finished++;
     const schoolKey = student.school || '未登记学校';
     let acc = bySchool.get(schoolKey);
     if (!acc) {
@@ -544,12 +519,12 @@ export function getSchoolDistribution(
       managersAll.add(manager);
     }
     if (active) {
-      const hasProducts = student.products.size > 0;
-      if (student.personalized && student.classActive && hasProducts) acc.product.personalizedAndClass++;
+      if (student.personalized && student.classActive) acc.product.personalizedAndClass++;
       else if (student.classActive && !student.personalized) acc.product.classOnly++;
-      else if (hasProducts) {
-        if (student.products.size > 1) acc.product.both++;
-        else if (student.products.has('1对多')) acc.product.oneToMany++;
+      else if (student.personalized) {
+        const products = student.products.size > 0 ? student.products : new Set(['1对1']);
+        if (products.size > 1) acc.product.both++;
+        else if (products.has('1对多')) acc.product.oneToMany++;
         else acc.product.oneOnOne++;
       }
     }
@@ -734,7 +709,8 @@ export function getSchoolDistribution(
       register: register.length > 0,
       status: statusRows.length > 0,
       boss: perfRows.length > 0,
-      miniClass: miniClassRows.length > 0,
+      bossStudent: bossStudents.length > 0,
+      miniClass: false,
     },
   };
 }

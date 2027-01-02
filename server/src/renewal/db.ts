@@ -1048,6 +1048,32 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_boss_mini_class_owner ON renewal_boss_mini_class_student(owner_id);
   CREATE INDEX IF NOT EXISTS idx_boss_mini_class_student ON renewal_boss_mini_class_student(owner_id, student_id);
+
+  -- BOSS 全量学生名单（在读学校分布的唯一学生数据源）。
+  -- 拉取「上课中 / 新签 / 停课 / 结课」四种状态（毕业是历史学员，不拉）；
+  -- 在读 = 主状态为上课中 / 新签。
+  CREATE TABLE IF NOT EXISTS renewal_boss_student (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    student_id TEXT NOT NULL,
+    student_name TEXT NOT NULL,
+    school_name TEXT,
+    grade_name TEXT,
+    manager TEXT,
+    campus TEXT,
+    status TEXT,
+    status_label TEXT,
+    one_on_one_status TEXT,
+    one_on_one_status_label TEXT,
+    one_on_one_remaining_hour REAL,
+    otm_remaining_hour REAL,
+    mini_remaining_hour REAL,
+    personalized INTEGER NOT NULL DEFAULT 0,
+    class_active INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_boss_student_owner ON renewal_boss_student(owner_id);
+  CREATE INDEX IF NOT EXISTS idx_boss_student_student ON renewal_boss_student(owner_id, student_id);
   `;
   // 停课事件的主键要带 product_type：同一学生同一科目同一天可以同时停 1对1 和 1对多
   // （2026-12 黄俊玮 物理 12-04 就是两条），少了它 INSERT OR REPLACE 会把一条吃掉，

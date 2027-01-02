@@ -36,7 +36,7 @@ function makeDistribution(overrides: Partial<SchoolDistributionData> = {}): Scho
       rosterTotal: 300,
       penetration: 0.1,
       product: { oneOnOne: 20, oneToMany: 5, both: 5, classOnly: 0, personalizedAndClass: 0 },
-      status: { active: 30, paused: 8, pending: 2 },
+      status: { active: 30, paused: 8, finished: 2 },
     },
     byGrade: [
       { grade: '初一', students: 8, roster: 100, rate: 0.08 },
@@ -103,7 +103,7 @@ function makeDistribution(overrides: Partial<SchoolDistributionData> = {}): Scho
       missingSchools: ['另一中学'],
     },
     boss: { matched: 10, total: 12, syncedAt: '2026-12-12 18:45:30' },
-    source: { register: true, status: true, boss: true },
+    source: { register: true, status: true, boss: true, bossStudent: true },
     ...overrides,
   };
 }

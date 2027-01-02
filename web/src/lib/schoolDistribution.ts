@@ -95,7 +95,7 @@ export interface SchoolDistribution {
     rosterTotal: number | null;
     penetration: number | null;
     product: { oneOnOne: number; oneToMany: number; both: number; classOnly: number; personalizedAndClass: number };
-    status: { active: number; paused: number; pending: number };
+    status: { active: number; paused: number; finished: number };
   };
   byGrade: GradeRow[];
   bySegment: SegmentRow[];
@@ -105,7 +105,7 @@ export interface SchoolDistribution {
   schools: SchoolRow[];
   roster: RosterInfo;
   boss: { matched: number; total: number; syncedAt: string | null };
-  source: { register: boolean; status: boolean; boss: boolean; miniClass?: boolean };
+  source: { register: boolean; status: boolean; boss: boolean; bossStudent: boolean; miniClass?: boolean };
 }
 
 export type ProductFilter = 'all' | 'personalized' | 'class' | 'both';

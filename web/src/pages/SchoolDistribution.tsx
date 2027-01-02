@@ -223,7 +223,7 @@ export default function SchoolDistribution() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight heading-gradient">在读学校分布</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            BI 在册学生 + 学管 + BOSS 业绩，按学生 ID 匹配学校信息
+            BOSS 学生名单（学校 / 年级 / 学管）+ 产品结构 + 业绩，按学生 ID 匹配
           </p>
         </div>
         <Card>
@@ -231,7 +231,7 @@ export default function SchoolDistribution() {
             <EmptyState
               icon={<School className="h-8 w-8" />}
               title="还没有在读学生数据"
-              description="到「数据与口径 → 数据同步」登录并同步 BI 数据后，这里会自动出现在读学生分布。"
+              description="到「数据与口径 → 数据同步」登录并同步 BOSS 数据后，这里会自动出现在读学生分布。"
             />
           </CardBody>
         </Card>
@@ -267,10 +267,10 @@ export default function SchoolDistribution() {
                 formatNumber(totals.status.active) +
                 ' / 停课 ' +
                 formatNumber(totals.status.paused) +
-                ' / 待开课 ' +
-                formatNumber(totals.status.pending)
+                ' / 结课 ' +
+                formatNumber(totals.status.finished)
               : ''}
-            {data.source.miniClass ? ' · 含 BOSS 小班在读' : ''}
+            {data.source.bossStudent ? ' · 学生名单来自 BOSS' : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +327,7 @@ export default function SchoolDistribution() {
         <StatCard
           label="在读学生"
           value={formatNumber(totals.students)}
-          hint={'在册 ' + formatNumber(totals.enrolled) + ' 人 · 去重学生 ID'}
+          hint={'在册 ' + formatNumber(totals.enrolled) + ' 人 · BOSS 名单去重'}
         />
         <StatCard
           label="覆盖学校"
@@ -388,10 +388,7 @@ export default function SchoolDistribution() {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader
-            title="在读产品结构"
-            description="BI 在册学生（个性化）+ BOSS 小班名单，按学生 ID 去重（在读学生）"
-          />
+          <CardHeader title="在读产品结构" description="BOSS 学生名单（个性化 + 班课），按学生 ID 去重（在读学生）" />
           <CardBody>
             <Donut
               data={productData}
@@ -643,10 +640,10 @@ export default function SchoolDistribution() {
             </p>
           )}
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            口径：在读学生 = BI 在册学生明细（个性化，状态「在读」）与 BOSS 小班在读名单（上课中/新签/在读）按学生 ID
-            合并去重； 产品结构 = BI 科目状态月快照 + BOSS 小班名单；业绩 = BOSS 个人业绩按姓名匹配，匹配率{' '}
-            {formatNumber(data.boss.matched)} / {formatNumber(data.boss.total)}；头部集中度 = 前 10%
-            学校占比；规模分层按每校在读人数。
+            口径：学生名单 = BOSS 学生名单（上课中/新签/停课/结课，按学生 ID 去重），在读 = 主状态为上课中 / 新签， 停课
+            / 结课不进在读口径；产品结构 = BI 科目状态月快照（个性化）+ BOSS 小班在读名单（班课）； 业绩 = BOSS
+            个人业绩按姓名匹配，匹配率 {formatNumber(data.boss.matched)} / {formatNumber(data.boss.total)}；头部集中度 =
+            前 10% 学校占比；规模分层按每校在读人数。
           </p>
         </CardBody>
       </Card>
