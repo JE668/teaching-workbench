@@ -110,11 +110,16 @@ describe('登录后自动更新只作用于对应来源', () => {
     expect(input.categories).not.toContain('teaching_3s');
     expect(input.categories).not.toContain('personal_performance');
   });
-  it('仅 BOSS 登录完成不触发任何 BI 或教学同步', async () => {
+  it('仅 BOSS 登录完成只触发 BOSS 学生名单快照同步', async () => {
     const user = userEvent.setup();
     renderWithProviders(<DataHubPanel />);
     await screen.findByText('授权模拟');
     await user.click(screen.getByRole('button', { name: '仅BOSS登录完成' }));
-    expect(start).not.toHaveBeenCalled();
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    const input = start.mock.calls[0][0];
+    expect(input.mode).toBe('incremental');
+    expect(input.categories).toEqual(['boss_students']);
+    expect(input.categories).not.toContain('teaching_3s');
+    expect(input.categories).not.toContain('personal_performance');
   });
 });

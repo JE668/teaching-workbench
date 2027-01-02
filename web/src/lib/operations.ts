@@ -1251,7 +1251,7 @@ export async function startSyncCenterRun(input: SyncRunInput): Promise<{ run: Sy
     timeoutMs: 20_000,
   });
 }
-export async function retrySyncCenterRun(runId: number, includeSkipped = true): Promise<{ run: SyncRunDto }> {
+export async function retrySyncCenterRun(runId: number, includeSkipped = false): Promise<{ run: SyncRunDto }> {
   return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs/' + runId + '/retry', {
     method: 'POST',
     body: JSON.stringify({ includeSkipped }),

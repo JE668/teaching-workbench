@@ -942,7 +942,7 @@ router.post('/sync-center/runs/:id/retry', (req: AuthenticatedRequest, res) => {
   }
   try {
     const body = (req.body ?? {}) as { includeSkipped?: boolean };
-    const run = retrySyncRun(req.userId!, id, { includeSkipped: body.includeSkipped !== false });
+    const run = retrySyncRun(req.userId!, id, { includeSkipped: body.includeSkipped === true });
     res.status(202).json({ run });
   } catch (err) {
     if (err instanceof SyncCenterError) {

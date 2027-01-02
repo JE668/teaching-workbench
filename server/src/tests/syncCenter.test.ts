@@ -26,10 +26,10 @@ afterEach(async () => {
   await waitForActiveSync();
 });
 
-test('增量计划覆盖三类来源：本月 9 个类别 + 最近已结算周 + 3 个实时快照', () => {
+test('增量计划覆盖三类来源：本月 10 个类别 + 最近已结算周 + 4 个实时快照（含 BOSS 学生名单）', () => {
   const plan = planSyncTasks({ mode: 'incremental' }, now);
   assert.equal(plan.mode, 'incremental');
-  assert.equal(plan.tasks.length, 14);
+  assert.equal(plan.tasks.length, 15);
   const monthly = plan.tasks.filter((item) => item.category.cadence === '月度');
   assert.equal(monthly.length, 10);
   assert.ok(monthly.every((item) => item.period === '2026-12'));
@@ -41,7 +41,7 @@ test('增量计划覆盖三类来源：本月 9 个类别 + 最近已结算周 +
   const snapshots = plan.tasks.filter((item) => item.category.cadence === '实时快照');
   assert.deepEqual(
     snapshots.map((item) => item.category.key),
-    ['ops_cashflow', 'ops_capacity', 'plan_snapshot'],
+    ['ops_cashflow', 'ops_capacity', 'plan_snapshot', 'boss_students'],
   );
   assert.ok(plan.tasks.some((item) => item.category.source === 'BI'));
   assert.ok(plan.tasks.some((item) => item.category.source === 'BOSS'));
@@ -50,9 +50,9 @@ test('增量计划覆盖三类来源：本月 9 个类别 + 最近已结算周 +
 
 test('新鲜度巡检按当前周期识别缺失、失败与成功，只看当前账号自己的同步记录', async () => {
   const empty = getSyncFreshness(7, now);
-  assert.equal(empty.items.length, 14);
-  assert.equal(empty.counts.missing, 14);
-  assert.equal(empty.missingCategories.length, 14);
+  assert.equal(empty.items.length, 15);
+  assert.equal(empty.counts.missing, 15);
+  assert.equal(empty.missingCategories.length, 15);
   const refresh = startSyncRun(
     7,
     { mode: 'refresh' },
@@ -60,7 +60,7 @@ test('新鲜度巡检按当前周期识别缺失、失败与成功，只看当�
   );
   await waitForActiveSync();
   const partial = getSyncFreshness(7, now);
-  assert.equal(partial.counts.ok, 3);
+  assert.equal(partial.counts.ok, 4);
   assert.equal(partial.counts.missing, 11);
   assert.equal(partial.items.find((item) => item.category === 'weekly_avg')?.state, 'missing');
   assert.equal(partial.items.find((item) => item.category === 'ops_cashflow')?.lastRunId, refresh.id);
@@ -112,7 +112,7 @@ test('历史回填按 月 × 类别 与 周 × 类别 展开，不含实时快�
   const refresh = planSyncTasks({ mode: 'refresh' }, now);
   assert.deepEqual(
     refresh.tasks.map((item) => item.category.key),
-    ['ops_cashflow', 'ops_capacity', 'plan_snapshot'],
+    ['ops_cashflow', 'ops_capacity', 'plan_snapshot', 'boss_students'],
   );
 });
 
@@ -144,13 +144,14 @@ test('每一步独立报告结果；失败后只重试失败/跳过项，已成�
   await waitForActiveSync();
   let run = getSyncRun(started.id, 7)!;
   assert.equal(run.status, 'partial');
-  assert.deepEqual(run.counts, { total: 3, succeeded: 1, failed: 1, skipped: 1, pending: 0, running: 0 });
+  assert.deepEqual(run.counts, { total: 4, succeeded: 2, failed: 1, skipped: 1, pending: 0, running: 0 });
   assert.deepEqual(
     run.tasks.map((t) => [t.category, t.status, t.rows, t.attempts]),
     [
       ['ops_cashflow', 'skipped', 0, 1],
       ['ops_capacity', 'failed', 0, 1],
       ['plan_snapshot', 'succeeded', 12, 1],
+      ['boss_students', 'succeeded', 12, 1],
     ],
   );
   assert.deepEqual(run.tasks[2].checkpoint, { category: 'plan_snapshot', checked: true });
@@ -166,17 +167,18 @@ test('每一步独立报告结果；失败后只重试失败/跳过项，已成�
   assert.equal(retried.status, 'running');
   await waitForActiveSync();
   run = getSyncRun(started.id, 7)!;
-  assert.equal(run.status, 'succeeded');
-  assert.deepEqual(run.counts, { total: 3, succeeded: 3, failed: 0, skipped: 0, pending: 0, running: 0 });
-  assert.deepEqual(calls, ['ops_cashflow@latest#1', 'ops_capacity@latest#1']);
+  assert.equal(run.status, 'partial');
+  assert.deepEqual(run.counts, { total: 4, succeeded: 3, failed: 0, skipped: 1, pending: 0, running: 0 });
+  assert.deepEqual(calls, ['ops_capacity@latest#1']);
   assert.ok(firstRound.includes('plan_snapshot@latest'));
   assert.ok(!firstRound.some((item) => item.startsWith('plan_snapshot@latest#1')) || firstRound.length === 3);
   assert.deepEqual(
     run.tasks.map((t) => [t.category, t.attempts, t.rows]),
     [
-      ['ops_cashflow', 2, 5],
+      ['ops_cashflow', 1, 0],
       ['ops_capacity', 2, 5],
       ['plan_snapshot', 1, 12],
+      ['boss_students', 1, 12],
     ],
   );
 });
@@ -191,6 +193,10 @@ test('上次进程中断：running 项恢复为待继续，已完成与待继续
   await waitForActiveSync();
   // 模拟进程在第二项执行中突然退出：数据库里第一项成功、第二项 running、第三项还没开始
   renewalDb.prepare('UPDATE data_sync_run SET status = ?, finished_at = NULL WHERE id = ?').run('running', started.id);
+  // 心跳已经超过阈值，说明持有它的进程不在了
+  renewalDb
+    .prepare('UPDATE data_sync_run SET updated_at = ? WHERE id = ?')
+    .run(new Date(Date.now() - 10 * 60_000).toISOString(), started.id);
   renewalDb
     .prepare('UPDATE data_sync_task SET status = ?, finished_at = NULL WHERE run_id = ? AND seq = 2')
     .run('running', started.id);
@@ -202,7 +208,7 @@ test('上次进程中断：running 项恢复为待继续，已完成与待继续
   assert.equal(interrupted.status, 'interrupted');
   assert.deepEqual(
     interrupted.tasks.map((t) => t.status),
-    ['succeeded', 'pending', 'pending'],
+    ['succeeded', 'pending', 'pending', 'succeeded'],
   );
   assert.equal(interrupted.tasks[1].message, '上次同步中断，等待继续');
   const calls: string[] = [];
@@ -222,8 +228,30 @@ test('上次进程中断：running 项恢复为待继续，已完成与待继续
       ['ops_cashflow', 1, 3],
       ['ops_capacity', 2, 2],
       ['plan_snapshot', 2, 2],
+      ['boss_students', 1, 1],
     ],
   );
+});
+
+test('心跳未超时的 running 任务不会被误回收', async () => {
+  const started = startSyncRun(
+    7,
+    { mode: 'refresh', categories: ['ops_cashflow'] },
+    {
+      execute: async () => ({ status: 'succeeded', rows: 1 }),
+      now,
+    },
+  );
+  await waitForActiveSync();
+  renewalDb
+    .prepare('UPDATE data_sync_run SET status = ?, finished_at = NULL, updated_at = ? WHERE id = ?')
+    .run('running', new Date().toISOString(), started.id);
+  renewalDb
+    .prepare("UPDATE data_sync_task SET status = 'running', finished_at = NULL WHERE run_id = ?")
+    .run(started.id);
+  const stillRunning = getSyncRun(started.id)!;
+  assert.equal(stillRunning.status, 'running');
+  assert.equal(stillRunning.tasks[0].status, 'running');
 });
 
 test('活跃任务未结束时拒绝并发启动与并发重试；不能操作别人的任务', async () => {
@@ -263,6 +291,9 @@ test('进程死在最后一项已落库、run 还没写终态的窗口：读取�
   );
   await waitForActiveSync();
   renewalDb.prepare('UPDATE data_sync_run SET status = ?, finished_at = NULL WHERE id = ?').run('running', started.id);
+  renewalDb
+    .prepare('UPDATE data_sync_run SET updated_at = ? WHERE id = ?')
+    .run(new Date(Date.now() - 10 * 60_000).toISOString(), started.id);
   const recovered = getSyncRun(started.id)!;
   assert.equal(recovered.status, 'succeeded');
   assert.ok(recovered.finishedAt);
@@ -281,6 +312,9 @@ test('进程死在任务刚建立、尚未开始任何一项时：标为已中�
   );
   await waitForActiveSync();
   renewalDb.prepare('UPDATE data_sync_run SET status = ?, finished_at = NULL WHERE id = ?').run('running', started.id);
+  renewalDb
+    .prepare('UPDATE data_sync_run SET updated_at = ? WHERE id = ?')
+    .run(new Date(Date.now() - 10 * 60_000).toISOString(), started.id);
   renewalDb
     .prepare('UPDATE data_sync_task SET status = ?, attempts = 0, finished_at = NULL WHERE run_id = ?')
     .run('pending', started.id);
@@ -333,6 +367,9 @@ test('月报、月矩阵和周报各管各的报表：跨类别不重抓、不�
   for (const owned of [
     'rptXhPersonSubjectGroupSubjectAvgWeek',
     'rptXhPersonSubjectGroupStudentAvgWeek',
+    'subjectGroupSaturationMon',
+    'subjectGroupRenewFinishMon',
+    'subjectGroupActiveStopMon',
     'rptXhPersonConsumeSubjectMon',
     'rptXhIncomeCampusMon',
   ]) {

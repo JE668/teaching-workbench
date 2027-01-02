@@ -27,7 +27,7 @@ function studentRow(id: string, name: string, status: string) {
   };
 }
 
-test('同步中心 BOSS 步骤会刷新 BOSS 全量学生名单', async () => {
+test('BOSS 学生名单作为独立同步任务刷新全量名单', async () => {
   const userId = 2301;
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, userId);
   try {
@@ -70,11 +70,11 @@ test('同步中心 BOSS 步骤会刷新 BOSS 全量学生名单', async () => {
         id: 1,
         run_id: 1,
         seq: 1,
-        category: 'personal_performance',
-        category_label: '个人业绩与预存券',
+        category: 'boss_students',
+        category_label: 'BOSS 学生名单',
         source: 'BOSS',
-        cadence: '月度',
-        period: '2027-01',
+        cadence: '实时快照',
+        period: 'latest',
         status: 'pending',
         attempts: 0,
         rows: 0,
@@ -87,7 +87,7 @@ test('同步中心 BOSS 步骤会刷新 BOSS 全量学生名单', async () => {
       { userId, runId: 1 },
     );
     assert.equal(outcome.status, 'succeeded');
-    assert.match(outcome.message ?? '', /学生名单/);
+    assert.match(outcome.message ?? '', /学生记录/);
     const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_boss_student WHERE owner_id = ?').get(userId) as {
       n: number;
     };

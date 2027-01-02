@@ -40,9 +40,9 @@ const MODE_TEXT: Record<SyncRunMode, string> = {
   overwrite: '全量重拉并覆盖',
 };
 const MODE_HINT: Record<SyncRunMode, string> = {
-  incremental: '本月各月度类别 + 最近一个已结算周 + 3 个最新快照。默认操作，不改历史周期。',
+  incremental: '本月各月度类别 + 最近一个已结算周 + 4 个最新快照（含 BOSS 学生名单）。默认操作，不改历史周期。',
   backfill: '可选最近数量，也可指定任意起止月份与已结算周，逐项补齐历史；失败的项之后可单独重试。',
-  refresh: '只重拉 3 个实时快照的最新完整数据并整体替换快照；不动月度与周度历史。',
+  refresh: '只重拉 4 个实时快照（含 BOSS 学生名单）的最新完整数据并整体替换；不动月度与周度历史。',
   overwrite: '按所选类别与周期重新全量拉取，先备份受影响分区再替换本地数据；覆盖会纠正本地历史，提交前必须勾选确认。',
 };
 const RUN_TEXT: Record<SyncRunStatus, string> = {
@@ -303,14 +303,14 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
     setSubmitting(true);
     setError(null);
     try {
-      const result = await retrySyncCenterRun(latest.id, true);
+      const result = await retrySyncCenterRun(latest.id, false);
       refreshWhenDone.current = true;
       setCenter((prev) => ({
         ...prev,
         activeRunId: result.run.id,
         runs: prev.runs.map((run) => (run.id === result.run.id ? result.run : run)),
       }));
-      success('已继续任务 #' + latest.id + '：只跑失败、跳过或待继续的项');
+      success('已继续任务 #' + latest.id + '：只重跑失败或待继续的项');
     } catch (err) {
       const message = err instanceof Error ? err.message : '重试同步失败';
       setError(message);
@@ -428,6 +428,12 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
                 </span>
               ))}
             </div>
+          ) : center.freshness.counts.running > 0 || active ? (
+            <p className="mt-1 text-[11px] text-sky-700 dark:text-sky-400">
+              {center.freshness.counts.running > 0
+                ? '同步进行中，还有 ' + center.freshness.counts.running + ' 类未完成，完成后这里会刷新。'
+                : '同步进行中，完成后这里会刷新。'}
+            </p>
           ) : (
             <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
               全部类别的当前月度、已结算周与最新快照均已完成同步。

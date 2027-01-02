@@ -640,10 +640,12 @@ function syncCashflowSnapshot(
           },
         ]
       : [];
-    writeFacts(options.reportId ?? null, def.code, statMonth, facts, ownerId);
-    rawRows += writeRaw(options.reportId ?? null, def.code, statMonth, raw, ownerId).rows;
-    factCount += facts.length;
-    if (row) rowCount += 1;
+    if (row) {
+      writeFacts(options.reportId ?? null, def.code, statMonth, facts, ownerId);
+      rawRows += writeRaw(options.reportId ?? null, def.code, statMonth, raw, ownerId).rows;
+      factCount += facts.length;
+      rowCount += 1;
+    }
     done.push(statMonth);
   }
   const result: MetricSyncResult = {
@@ -766,10 +768,13 @@ export async function syncMetricReport(
       rowCount += rows.length;
       const facts = factsOf(columns, rows);
       for (const fact of facts) columnsUsed[fact.key] = fact.label;
-      writeFacts(options.reportId ?? null, code, statMonth, facts, ownerId);
-      factCount += facts.length;
-      // 同一批行再存一份原始 JSON：事实是结论，原始行是以后重算的凭据
-      rawRows += writeRaw(options.reportId ?? null, code, statMonth, rows, ownerId).rows;
+      // 0 行不清旧事实：保留上一次成功快照，避免一次空响应把已落库的月度指标抹掉。
+      if (rows.length > 0) {
+        writeFacts(options.reportId ?? null, code, statMonth, facts, ownerId);
+        factCount += facts.length;
+        // 同一批行再存一份原始 JSON：事实是结论，原始行是以后重算的凭据
+        rawRows += writeRaw(options.reportId ?? null, code, statMonth, rows, ownerId).rows;
+      }
       done.push(statMonth);
     }
   } catch (error) {

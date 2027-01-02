@@ -59,7 +59,7 @@ export const SYNC_CATEGORIES: SyncCategoryDef[] = [
     label: '个人业绩与预存券',
     source: 'BOSS',
     cadence: '月度',
-    description: '个人业绩统计明细、预存定金券',
+    description: '个人业绩统计明细、预存定金券；学生名单已独立为「BOSS 学生名单」快照',
   },
   {
     key: 'monthly_metrics',
@@ -134,6 +134,13 @@ export const SYNC_CATEGORIES: SyncCategoryDef[] = [
     description: '本周/下周排课、今日余额、在册学生与本月课消',
   },
   {
+    key: 'boss_students',
+    label: 'BOSS 学生名单',
+    source: 'BOSS',
+    cadence: '实时快照',
+    description: 'BOSS 全量学生名单（在读学生分布的唯一学生来源），每次整体替换；不依赖月度业绩是否有数据',
+  },
+  {
     key: 'weekly_avg',
     label: '单科周均与科组周报',
     source: 'BI',
@@ -151,7 +158,13 @@ export const BACKFILL_CATEGORIES = SYNC_CATEGORIES.filter((item) => item.cadence
 const CATEGORY_MAP = new Map(SYNC_CATEGORIES.map((item) => [item.key, item]));
 
 /** 月报任务与月矩阵/周报任务的报表归属边界：跨类别不重复抓同一张报表。 */
-const MATRIX_OWNED_METRIC_CODES = new Set(['rptXhPersonConsumeSubjectMon', 'rptXhIncomeCampusMon']);
+const MATRIX_OWNED_METRIC_CODES = new Set([
+  'subjectGroupSaturationMon',
+  'subjectGroupRenewFinishMon',
+  'subjectGroupActiveStopMon',
+  'rptXhPersonConsumeSubjectMon',
+  'rptXhIncomeCampusMon',
+]);
 export const monthlyMetricCodes = () =>
   ALL_METRIC_REPORTS.filter(
     (item) => item.source === 'bi' && !item.weeklyLatest && !MATRIX_OWNED_METRIC_CODES.has(item.code),
@@ -162,7 +175,8 @@ const MAX_TASKS_PER_RUN = 10000;
 /** 同步类别 → 数据目录条目：本周期没有同步记录时，用目录判断本地是否已有历史数据。 */
 const FRESHNESS_INVENTORY_KEYS: Record<string, string[]> = {
   renewal_rates: ['subject_detail', 'student_detail'],
-  personal_performance: ['live_perf', 'deposit_coupon', 'boss_student', 'boss_mini_class_student'],
+  personal_performance: ['live_perf', 'deposit_coupon'],
+  boss_students: ['boss_student'],
   monthly_metrics: ['metric_fact'],
   monthly_matrix: ['metric_fact', 'status_month', 'stop_event', 'month_consume'],
   teaching_3s: ['teaching_fact', 'teaching_batch', 'teaching_row'],
@@ -322,7 +336,8 @@ function ensureTables(): void {
       '  backup_status TEXT NOT NULL DEFAULT "none",',
       '  backed_up_at TEXT,',
       '  rolled_back_at TEXT,',
-      '  backup_rows INTEGER NOT NULL DEFAULT 0',
+      '  backup_rows INTEGER NOT NULL DEFAULT 0,',
+      '  updated_at TEXT',
       ');',
       'CREATE TABLE IF NOT EXISTS data_sync_backup (',
       '  id INTEGER PRIMARY KEY AUTOINCREMENT,',
@@ -368,6 +383,7 @@ function ensureTables(): void {
   if (!runColumns.has('rolled_back_at')) renewalDb.exec('ALTER TABLE data_sync_run ADD COLUMN rolled_back_at TEXT');
   if (!runColumns.has('backup_rows'))
     renewalDb.exec('ALTER TABLE data_sync_run ADD COLUMN backup_rows INTEGER NOT NULL DEFAULT 0');
+  if (!runColumns.has('updated_at')) renewalDb.exec('ALTER TABLE data_sync_run ADD COLUMN updated_at TEXT');
   tablesReady = true;
 }
 
@@ -458,19 +474,39 @@ function readRun(runId: number): SyncRunDto | null {
   return row ? runDto(row, tasksOfRun(runId)) : null;
 }
 
-/** 把进程重启前卡在 running 的任务放回待继续；有活跃任务时不碰。 */
+/**
+ * 心跳超时阈值：运行中的 run 每隔 HEARTBEAT_MS 刷新 updated_at；
+ * 超过 STALE_RUN_MS 没有任何心跳，就认为持有它的进程已经不在了。
+ */
+const HEARTBEAT_MS = 20_000;
+const STALE_RUN_MS = 3 * 60_000;
+
+/**
+ * 把遗留的 running 任务放回待继续。
+ * 本进程正在跑的 run 不会被动；其它 run 只有在最后一次心跳超过 STALE_RUN_MS 时才回收，
+ * 这样同一进程内不会误伤刚启动的任务，多实例部署下也能识别另一个实例崩溃留下的任务。
+ */
 function recoverInterrupted(): void {
-  if (activeRunId !== null) return;
-  const runningRuns = renewalDb.prepare('SELECT id FROM data_sync_run WHERE status = ?').all('running') as Array<{
-    id: number;
-  }>;
-  if (runningRuns.length === 0) return;
   const stamp = nowIso();
+  const runningRuns = renewalDb
+    .prepare('SELECT id, updated_at FROM data_sync_run WHERE status = ?')
+    .all('running') as Array<{
+    id: number;
+    updated_at: string | null;
+  }>;
+  const stale = runningRuns.filter((item) => {
+    if (item.id === activeRunId) return false;
+    const updated = item.updated_at ? Date.parse(item.updated_at) : 0;
+    return !Number.isFinite(updated) || Date.now() - updated > STALE_RUN_MS;
+  });
+  if (stale.length === 0) return;
   const recover = renewalDb.transaction(() => {
-    renewalDb
-      .prepare('UPDATE data_sync_task SET status = ?, message = ?, updated_at = ? WHERE status = ?')
-      .run('pending', '上次同步中断，等待继续', stamp, 'running');
-    for (const item of runningRuns) {
+    for (const item of stale) {
+      renewalDb
+        .prepare('UPDATE data_sync_task SET status = ?, message = ?, updated_at = ? WHERE run_id = ? AND status = ?')
+        .run('pending', '上次同步中断，等待继续', stamp, item.id, 'running');
+    }
+    for (const item of stale) {
       const tasks = tasksOfRun(item.id);
       const counts = countsOf(tasks);
       if (counts.pending + counts.running > 0) {
@@ -772,7 +808,12 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
     case 'renewal_rates':
       return reportScopes(userId, month, ['renewal_subject_detail', 'renewal_student_detail']);
     case 'personal_performance':
-      return reportScopes(userId, month, ['renewal_live_perf', 'renewal_deposit_coupon']);
+      return [
+        ...reportScopes(userId, month, ['renewal_live_perf', 'renewal_deposit_coupon']),
+        { table: 'renewal_boss_sync', where: 'uploaded_by = ?', params: [userId] },
+      ];
+    case 'boss_students':
+      return [{ table: 'renewal_boss_student', where: 'owner_id = ?', params: [userId] }];
     case 'monthly_metrics': {
       const codes = monthlyMetricCodes();
       if (codes.length === 0) return [];
@@ -1065,6 +1106,16 @@ export function rollbackSyncRun(userId: number, runId: number): SyncRunDto {
 function launchWorker(runId: number, userId: number, execute: SyncTaskExecutor): void {
   activeRunId = runId;
   activePromise = (async () => {
+    // 心跳：运行中定期刷新 data_sync_run.updated_at，让其它实例/崩溃恢复知道这个 run 还活着。
+    const heartbeat = setInterval(() => {
+      try {
+        renewalDb
+          .prepare("UPDATE data_sync_run SET updated_at = ? WHERE id = ? AND status = 'running'")
+          .run(nowIso(), runId);
+      } catch {
+        /* 心跳失败不影响同步本身 */
+      }
+    }, HEARTBEAT_MS);
     try {
       const runRow = renewalDb.prepare('SELECT * FROM data_sync_run WHERE id = ?').get(runId) as any;
       const mode = (runRow?.mode ?? 'incremental') as SyncRunMode;
@@ -1144,6 +1195,7 @@ function launchWorker(runId: number, userId: number, execute: SyncTaskExecutor):
         .prepare('UPDATE data_sync_run SET status = ?, message = ?, finished_at = ? WHERE id = ?')
         .run('failed', '同步调度异常：' + message, nowIso(), runId);
     } finally {
+      clearInterval(heartbeat);
       activeRunId = null;
       activePromise = null;
     }
@@ -1167,9 +1219,9 @@ export function startSyncRun(
   const create = renewalDb.transaction(() => {
     const info = renewalDb
       .prepare(
-        "INSERT INTO data_sync_run (user_id, mode, params_json, status, message, created_at) VALUES (?, ?, ?, 'running', '', ?)",
+        "INSERT INTO data_sync_run (user_id, mode, params_json, status, message, created_at, updated_at) VALUES (?, ?, ?, 'running', '', ?, ?)",
       )
-      .run(userId, plan.mode, JSON.stringify(plan.params), createdAt);
+      .run(userId, plan.mode, JSON.stringify(plan.params), createdAt, createdAt);
     runId = Number(info.lastInsertRowid);
     const insert = renewalDb.prepare(
       "INSERT INTO data_sync_task (run_id, seq, category, category_label, source, cadence, period, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
@@ -1207,7 +1259,8 @@ export function retrySyncRun(
   if (row.rolled_back_at) throw new SyncCenterError('这次覆盖任务已经回滚，请新建一次任务', 409);
   const reset = renewalDb.transaction(() => {
     const now = nowIso();
-    const statuses = options.includeSkipped === false ? ['failed'] : ['failed', 'skipped'];
+    // 跳过项（无登录态 / 来源返回 0 行）重试多半还是跳过；默认只重跑真正的失败项，显式要求才带上跳过项。
+    const statuses = options.includeSkipped === true ? ['failed', 'skipped'] : ['failed'];
     const placeholders = statuses.map(() => '?').join(',');
     const info = renewalDb
       .prepare(
@@ -1221,8 +1274,8 @@ export function retrySyncRun(
       .get(runId) as { n: number };
     if (pending.n === 0) throw new SyncCenterError('这次同步没有失败、跳过或待继续的项', 409);
     renewalDb
-      .prepare('UPDATE data_sync_run SET status = ?, message = ?, finished_at = NULL WHERE id = ?')
-      .run('running', '', runId);
+      .prepare('UPDATE data_sync_run SET status = ?, message = ?, finished_at = NULL, updated_at = ? WHERE id = ?')
+      .run('running', '', now, runId);
     return Number(info.changes);
   });
   reset();
@@ -1278,24 +1331,16 @@ export async function executeSyncTask(
   }
   if (category === 'personal_performance') {
     const result = await runBossSync(context.userId, { statMonth: period });
-    // 业绩同步后顺带刷新 BOSS 全量学生名单（在读学校分布的唯一学生来源），失败不阻断业绩结果
-    const students = await syncBossStudents(context.userId);
     if (result.status === 'succeeded')
       return {
         status: 'succeeded',
         rows: result.perfRows + result.depositRows,
-        message:
-          result.message +
-          (students.status === 'succeeded'
-            ? ' · 学生名单 ' + students.rows
-            : ' · 学生名单未同步（' + (students.message || students.status) + '）'),
+        message: result.message,
         checkpoint: {
           reportId: result.reportId,
           perfRows: result.perfRows,
           depositRows: result.depositRows,
           totalAmount: result.totalAmount,
-          studentRows: students.rows,
-          studentStatus: students.status,
         },
       };
     return {
@@ -1303,6 +1348,13 @@ export async function executeSyncTask(
       rows: result.perfRows + result.depositRows,
       message: result.message,
     };
+  }
+  if (category === 'boss_students') {
+    // 学生名单是全量快照：不依赖月度业绩是否有数据，可单独刷新、单独失败与重试。
+    const students = await syncBossStudents(context.userId);
+    if (students.status === 'succeeded') return { status: 'succeeded', rows: students.rows, message: students.message };
+    if (students.status === 'skipped') return { status: 'skipped', rows: 0, message: students.message };
+    return { status: 'failed', rows: 0, message: students.message };
   }
   if (category === 'teaching_3s') {
     try {

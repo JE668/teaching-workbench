@@ -184,6 +184,46 @@ test('0 行分两种：当前月是月初未出数，历史月才提示口径可
   assert.match(history.message, /BI 这个月返回 0 行（筛选条件可能对不上这张报表）/);
 });
 
+test('0 行不清旧事实与原始行：保留上一次成功快照', async () => {
+  const owner = metricOwnerSeq++;
+  const reportId = ownedReport(owner);
+  const full: MetricReader = {
+    orgId: 'ORG_DEMO',
+    struct: async () => COLUMNS,
+    rows: async () => [{ sum_month: '2026-11', income_total: 1200 }],
+  };
+  const first = await syncMetricReport('rptXhIncomeCampusMon', full, { months: ['2026-11'], reportId, ownerId: owner });
+  assert.equal(first.status, 'succeeded');
+  const before = renewalDb
+    .prepare(
+      "SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ? AND report_code = 'rptXhIncomeCampusMon'",
+    )
+    .get(owner) as { n: number };
+  assert.ok(before.n > 0);
+  const rawBefore = renewalDb
+    .prepare("SELECT COUNT(*) AS n FROM renewal_metric_raw WHERE owner_id = ? AND report_code = 'rptXhIncomeCampusMon'")
+    .get(owner) as { n: number };
+  assert.ok(rawBefore.n > 0);
+
+  const empty: MetricReader = { orgId: 'ORG_DEMO', struct: async () => COLUMNS, rows: async () => [] };
+  const second = await syncMetricReport('rptXhIncomeCampusMon', empty, {
+    months: ['2026-11'],
+    reportId,
+    ownerId: owner,
+  });
+  assert.equal(second.status, 'empty');
+  const after = renewalDb
+    .prepare(
+      "SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ? AND report_code = 'rptXhIncomeCampusMon'",
+    )
+    .get(owner) as { n: number };
+  assert.equal(after.n, before.n, '0 行不应清掉旧事实');
+  const rawAfter = renewalDb
+    .prepare("SELECT COUNT(*) AS n FROM renewal_metric_raw WHERE owner_id = ? AND report_code = 'rptXhIncomeCampusMon'")
+    .get(owner) as { n: number };
+  assert.equal(rawAfter.n, rawBefore.n, '0 行不应清掉旧原始行');
+});
+
 test('看板按 3S 分组组装，没同步过的报表给 pending 而不是一排 0', () => {
   const owner = 7333;
   const reportId = ownedReport(owner);

@@ -71,7 +71,7 @@ test('BI 会话过期归类为跳过并给出重新登录提示', async () => {
   }
 });
 
-test('BOSS 学生名单同步失败时任务如实提示，不再只显示 0 行', async () => {
+test('BOSS 学生名单任务失败时如实报告失败原因', async () => {
   const userId = 2403;
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, userId);
   try {
@@ -109,9 +109,9 @@ test('BOSS 学生名单同步失败时任务如实提示，不再只显示 0 行
       // 学生名单接口失败
       return { status: 500, text: async () => '服务暂时不可用' };
     };
-    const outcome = await executeSyncTask(task('personal_performance'), { userId, runId: 1, mode: 'incremental' });
-    assert.equal(outcome.status, 'succeeded');
-    assert.match(String(outcome.message), /学生名单未同步/);
+    const outcome = await executeSyncTask(task('boss_students'), { userId, runId: 1, mode: 'incremental' });
+    assert.equal(outcome.status, 'failed');
+    assert.match(String(outcome.message), /BOSS 学生名单同步失败/);
   } finally {
     globalThis.fetch = realFetch;
     clearBossSession(userId);

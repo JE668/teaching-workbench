@@ -175,8 +175,11 @@ export default function DataHubPanel({ onChanged }: Props) {
           'weekly_avg',
         );
       if (sources?.teaching) categories.push('teaching_3s');
+      if (sources?.boss) categories.push('boss_students');
       if (categories.length === 0) return;
-      const label = [sources?.bi ? 'BI' : null, sources?.teaching ? '教学平台' : null].filter(Boolean).join(' / ');
+      const label = [sources?.bi ? 'BI' : null, sources?.boss ? 'BOSS' : null, sources?.teaching ? '教学平台' : null]
+        .filter(Boolean)
+        .join(' / ');
       void startAutoRun(categories, label);
     },
     [startAutoRun],

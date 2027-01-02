@@ -57,7 +57,7 @@ test('覆盖模式必须显式确认，确认后可按月度、周度与实时�
   assert.deepEqual(plan.params.months, ['2026-12', '2026-11']);
   assert.equal(plan.tasks.filter((item) => item.category.cadence === '月度').length, 20);
   assert.equal(plan.tasks.filter((item) => item.category.cadence === '周度').length, 2);
-  assert.equal(plan.tasks.filter((item) => item.category.cadence === '实时快照').length, 3);
+  assert.equal(plan.tasks.filter((item) => item.category.cadence === '实时快照').length, 4);
   assert.throws(
     () => startSyncRun(7, { mode: 'overwrite', categories: ['renewal_rates'], months: ['2026-12'] }, { now }),
     /必须先确认/,

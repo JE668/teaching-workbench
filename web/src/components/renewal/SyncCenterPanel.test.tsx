@@ -242,7 +242,7 @@ describe('SyncCenterPanel', () => {
     );
     renderWithProviders(<SyncCenterPanel initial={center({ runs: [run()] })} />);
     await user.click(screen.getByRole('button', { name: /继续 \/ 重试未完成项（2）/ }));
-    await waitFor(() => expect(retryRun).toHaveBeenCalledWith(9, true));
+    await waitFor(() => expect(retryRun).toHaveBeenCalledWith(9, false));
     expect(screen.getByRole('button', { name: /同步进行中/ })).toBeDisabled();
     await waitFor(() => expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('全部完成'), { timeout: 3000 });
   });
@@ -320,7 +320,7 @@ describe('SyncCenterPanel', () => {
     expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('已中断');
     expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('2 成功 · 0 失败 · 0 跳过 · 2 待继续 / 共 4 项');
     await user.click(screen.getByRole('button', { name: /继续 \/ 重试未完成项（2）/ }));
-    await waitFor(() => expect(retryRun).toHaveBeenCalledWith(9, true));
+    await waitFor(() => expect(retryRun).toHaveBeenCalledWith(9, false));
   });
 
   it('全量重拉并覆盖必须看清范围、勾选确认后才提交，取消不触发请求', async () => {
@@ -505,6 +505,19 @@ describe('SyncCenterPanel', () => {
     await waitFor(() =>
       expect(startRun).toHaveBeenCalledWith({ mode: 'incremental', categories: ['weekly_avg', 'plan_snapshot'] }),
     );
+  });
+
+  it('同步进行中时巡检不显示「全部已完成」', () => {
+    const fresh = {
+      items: [],
+      counts: { ok: 1, missing: 0, failed: 0, running: 1 },
+      missingCategories: [],
+      generatedAt: '2026-12-20T00:00:00.000Z',
+    };
+    renderWithProviders(<SyncCenterPanel initial={center({ activeRunId: 21, freshness: fresh })} />);
+    const panel = screen.getByTestId('sync-freshness');
+    expect(panel).not.toHaveTextContent('全部类别的当前月度、已结算周与最新快照均已完成同步');
+    expect(panel).toHaveTextContent('同步进行中');
   });
 
   it('本地已有历史数据时，巡检 chip 标注「历史已有数据，本次未记录」', async () => {
