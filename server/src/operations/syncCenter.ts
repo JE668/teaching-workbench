@@ -27,6 +27,7 @@ import { syncOpsCapacity } from './opsCapacity.js';
 import { syncOpsCashflow } from './opsCashflow.js';
 import { syncWeeklyRiskWeek, recentSettledWeeks, settledWeekOf, previousSettledWeek } from './weeklyRisk.js';
 import { syncPersonalAttendance } from './personalAttendance.js';
+import { syncBossStudents } from './schoolBossStudent.js';
 
 export type SyncRunMode = 'incremental' | 'backfill' | 'refresh' | 'overwrite';
 export type SyncBackupStatus = 'none' | 'ready' | 'restored' | 'failed' | 'expired';
@@ -1212,16 +1213,19 @@ export async function executeSyncTask(
   }
   if (category === 'personal_performance') {
     const result = await runBossSync(context.userId, { statMonth: period });
+    // 业绩同步后顺带刷新 BOSS 全量学生名单（在读学校分布的唯一学生来源），失败不阻断业绩结果
+    const students = await syncBossStudents(context.userId);
     if (result.status === 'succeeded')
       return {
         status: 'succeeded',
         rows: result.perfRows + result.depositRows,
-        message: result.message,
+        message: result.message + ' · 学生名单 ' + students.rows,
         checkpoint: {
           reportId: result.reportId,
           perfRows: result.perfRows,
           depositRows: result.depositRows,
           totalAmount: result.totalAmount,
+          studentRows: students.rows,
         },
       };
     return {
