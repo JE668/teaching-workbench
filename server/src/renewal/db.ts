@@ -1008,6 +1008,19 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     password_enc TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT (${SQL_NOW})
   );
+
+  -- 学校在校生人数（外部 Excel 导入，非 BI/BOSS 数据）。
+  -- 口径：用户提供的「各学校各年级在校学生人数」表，作为渗透率分母。
+  -- 每个 owner 保留一份当前生效的名单，导入即整表替换。
+  CREATE TABLE IF NOT EXISTS renewal_school_roster (
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    school TEXT NOT NULL,
+    grade_index INTEGER NOT NULL,
+    count INTEGER,
+    source_file TEXT,
+    imported_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (owner_id, school, grade_index)
+  );
   `;
   // 停课事件的主键要带 product_type：同一学生同一科目同一天可以同时停 1对1 和 1对多
   // （2026-12 黄俊玮 物理 12-04 就是两条），少了它 INSERT OR REPLACE 会把一条吃掉，

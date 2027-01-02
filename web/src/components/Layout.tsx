@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   UserRoundCheck,
   Database,
+  School,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -66,6 +67,7 @@ const navItems = [
   { to: '/operations', label: '经营看板', icon: PieChartIcon, end: true },
   { to: '/manager-dashboard', label: '学管看板', icon: UserRoundCheck, end: true },
   { to: '/data-governance', label: '数据与口径', icon: Database, end: true },
+  { to: '/school-distribution', label: '在读学校分布', icon: School, end: true },
   { to: '/settings', label: '设置', icon: SettingsIcon },
   { to: '/admin/users', label: '账号管理', icon: ShieldCheck },
 ];
@@ -99,6 +101,7 @@ const navGroups = [
       '/renewal',
       '/operations',
       '/manager-dashboard',
+      '/school-distribution',
       '/data-governance',
       '/observations',
       '/observations-v2',

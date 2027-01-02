@@ -1,9 +1,18 @@
 import { Router } from 'express';
+import multer from 'multer';
+import { requireAdmin } from '../middleware/auth.js';
 import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { latestReportId, ownsReport } from '../renewal/renewalService.js';
 import { getBusiness, getBusinessLessons, getOperationsOverview, getOperationsTrend } from './analytics.js';
 import { getGrowthAttribution } from './growth.js';
+import {
+  getSchoolDistribution,
+  parseRosterWorkbook,
+  saveRoster,
+  clearRoster,
+  getRosterInfo,
+} from './schoolDistribution.js';
 import { opsHealth, opsMonths } from './sources.js';
 import { getConsumeRows, getPlanBoard, hasPlanSnapshot, runPlanSync } from '../renewal/biPlan.js';
 import {
@@ -964,5 +973,75 @@ router.post('/sync-center/runs/:id/rollback', (req: AuthenticatedRequest, res) =
     res.status(500).json({ error: '回滚失败，备份仍保留，可稍后重试' });
   }
 });
+
+/**
+ * 在读学校分布看板：BI 在册学生 × 学校 / 年级 / 学段 / 产品 / 学管，
+ * 叠加用户上传的「学校在校生人数」Excel 作为渗透率分母，并带 BOSS 业绩（按姓名匹配）。
+ */
+router.get('/school-distribution', (req: AuthenticatedRequest, res) => {
+  const raw = typeof req.query.reportId === 'string' ? Number(req.query.reportId) : undefined;
+  const reportId = raw && Number.isInteger(raw) && raw > 0 ? raw : undefined;
+  try {
+    res.json(getSchoolDistribution(req.userId!, reportId));
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '在读学校分布读取失败');
+    res.status(500).json({ error: '在读学校分布读取失败，请稍后重试' });
+  }
+});
+
+const rosterUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
+/** 上传在校生人数 Excel（管理员）。整表替换该账号当前生效的名单。 */
+router.post('/school-distribution/roster', requireAdmin, (req, res) => {
+  rosterUpload.single('file')(req, res, async (err) => {
+    try {
+      if (err) {
+        res.status(400).json({ error: '文件读取失败', message: err.message });
+        return;
+      }
+      const file = (req as AuthenticatedRequest & { file?: { buffer: Buffer; originalname: string } }).file;
+      if (!file) {
+        res.status(400).json({ error: '请上传 Excel 文件' });
+        return;
+      }
+      const fixedName = safeRosterFilename(file.originalname);
+      if (!/\.xlsx$/i.test(fixedName)) {
+        res.status(400).json({ error: '仅支持 .xlsx 格式' });
+        return;
+      }
+      const cells = await parseRosterWorkbook(new Uint8Array(file.buffer));
+      if (cells.length === 0) {
+        res.status(400).json({ error: 'Excel 里没有解析到学校数据（第 4 行起 A 列为学校名，B..M 为十二个年级）' });
+        return;
+      }
+      const userId = (req as AuthenticatedRequest).userId!;
+      const count = saveRoster(userId, cells, fixedName);
+      res.json({ ok: true, schools: count, file: fixedName, info: getRosterInfo(userId) });
+    } catch (e) {
+      log.error({ err: e instanceof Error ? e.message : String(e) }, '在校生人数 Excel 解析失败');
+      res.status(400).json({ error: e instanceof Error ? e.message : 'Excel 解析失败' });
+    }
+  });
+});
+
+/** 清空已上传的在校生人数名单。 */
+router.delete('/school-distribution/roster', requireAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    clearRoster(req.userId!);
+    res.json({ ok: true, info: getRosterInfo(req.userId!) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '清空在校生人数失败');
+    res.status(500).json({ error: '清空失败，请稍后重试' });
+  }
+});
+
+function safeRosterFilename(raw: string): string {
+  try {
+    const fixed = Buffer.from(raw, 'latin1').toString('utf8');
+    return fixed === raw || fixed.includes('\uFFFD') ? raw : fixed;
+  } catch {
+    return raw;
+  }
+}
 
 export default router;

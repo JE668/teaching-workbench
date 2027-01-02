@@ -56,6 +56,7 @@ const ScheduleView = lazy(() => import('./pages/ScheduleView'));
 const OperationsDashboard = lazy(() => import('./pages/OperationsDashboard'));
 const ManagerDashboard = lazy(() => import('./pages/ManagerDashboard'));
 const DataGovernance = lazy(() => import('./pages/DataGovernance'));
+const SchoolDistribution = lazy(() => import('./pages/SchoolDistribution'));
 const LessonPlanner = lazy(() => import('./pages/LessonPlanner'));
 const TeachingReview = lazy(() => import('./pages/TeachingReview'));
 const TeachingData = lazy(() => import('./pages/TeachingData'));
@@ -161,6 +162,7 @@ function AppRoutes() {
           <Route path="operations" element={<OperationsDashboard />} />
           <Route path="manager-dashboard" element={<ManagerDashboard />} />
           <Route path="data-governance" element={<DataGovernance />} />
+          <Route path="school-distribution" element={<SchoolDistribution />} />
           <Route
             path="admin/users"
             element={

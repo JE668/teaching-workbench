@@ -939,6 +939,18 @@ function seeds(): ItemSeed[] {
       rowsSql: 'SELECT COUNT(*) FROM renewal_action_followup',
       latestSql: 'SELECT MAX(updated_at) FROM renewal_action_followup',
     });
+  if (table('renewal_school_roster'))
+    out.push({
+      key: 'school_roster',
+      label: '在校生人数分母',
+      source: 'Excel',
+      domain: 'manual',
+      table: 'renewal_school_roster',
+      note: '管理员上传的各学校各年级在校生人数，在读学校分布渗透率的分母',
+      cadence: 'manual',
+      rowsSql: 'SELECT COUNT(*) FROM renewal_school_roster',
+      latestSql: 'SELECT MAX(imported_at) FROM renewal_school_roster',
+    });
 
   return out;
 }
@@ -973,6 +985,7 @@ const DIRECT_OWNER_COLUMN: Record<string, string> = {
   renewal_prepaid_rule: 'user_id',
   renewal_action_followup: 'user_id',
   renewal_manager_target: 'user_id',
+  renewal_school_roster: 'owner_id',
 };
 const REPORT_OWNED_TABLES = new Set([
   'renewal_subject_detail',
