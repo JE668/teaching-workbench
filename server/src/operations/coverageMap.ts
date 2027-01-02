@@ -219,7 +219,7 @@ const CALENDAR_SPECS: CalendarSpec[] = [
     scope: 'account',
     cadence: 'month',
     description: '学生×科目×月的课时消耗与收入回填',
-    sql: 'SELECT stat_month AS period, COUNT(*) AS n, MAX(fetched_at) AS latest_at FROM renewal_month_consume m JOIN renewal_report r ON r.id = m.report_id WHERE r.uploaded_by = ? GROUP BY m.stat_month',
+    sql: 'SELECT m.stat_month AS period, COUNT(*) AS n, MAX(m.fetched_at) AS latest_at FROM renewal_month_consume m JOIN renewal_report r ON r.id = m.report_id WHERE r.uploaded_by = ? GROUP BY m.stat_month',
   },
   {
     key: 'status_month',

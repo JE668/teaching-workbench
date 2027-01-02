@@ -11,7 +11,7 @@ import { renewalDb } from '../renewal/db.js';
  * 约定：只读 sqlite_master 与聚合查询；表不存在时回 0 而不是抛错。
  */
 
-export type InventorySource = 'BI' | 'BOSS' | '教学平台' | 'Excel' | 'BI / Excel' | 'BOSS / Excel';
+export type InventorySource = 'BI' | 'BOSS' | '教学平台' | 'Excel' | '手工录入' | 'BI / Excel' | 'BOSS / Excel';
 
 export type InventoryDomain =
   'renewal' | 'performance' | 'schedule' | 'weekly' | 'metrics' | 'teaching' | 'finance' | 'archive' | 'manual';
@@ -55,6 +55,8 @@ export interface InventoryItem {
   cadence: InventoryCadence;
   state: InventoryState;
   stateLabel: string;
+  /** Excel 已退役后只留历史归档的旧表：不参与缺口/过期统计，界面上单列 */
+  retired: boolean;
 }
 
 export interface InventoryDomainSummary {
@@ -65,6 +67,8 @@ export interface InventoryDomainSummary {
   rows: number;
   empty: number;
   stale: number;
+  /** 该业务域里已退役的历史归档表数量 */
+  archived: number;
   latest: string | null;
 }
 
@@ -154,6 +158,40 @@ interface ItemSeed {
   lastSql?: string;
   latestSql?: string;
   unit?: InventoryItem['unit'];
+  /** Excel 退役后只留历史归档的旧表 */
+  retired?: boolean;
+  /** 一行一个 months 字段值（可能混存 JSON 数组与逗号分隔），用于按月展开后取范围 */
+  monthValuesSql?: string;
+}
+
+/** 把 months 字段里的单月、逗号分隔或 JSON 数组统一展开成 YYYY-MM 列表。 */
+function expandMonthValues(raw: unknown): string[] {
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  if (!text) return [];
+  let parts: string[] = [];
+  if (text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (Array.isArray(parsed)) parts = parsed.map((value) => String(value ?? '').trim());
+    } catch {
+      parts = [];
+    }
+  }
+  if (parts.length === 0) parts = text.split(',').map((part) => part.trim());
+  return parts.filter((part) => /^\d{4}-\d{2}$/.test(part));
+}
+
+function collectMonths(sql: string): string[] {
+  try {
+    const rows = renewalDb.prepare(sql).all() as Array<Record<string, unknown>>;
+    const values = new Set<string>();
+    for (const row of rows) {
+      for (const month of expandMonthValues(Object.values(row)[0])) values.add(month);
+    }
+    return [...values].sort();
+  } catch {
+    return [];
+  }
 }
 
 function buildItem(seed: ItemSeed, now = Date.now()): InventoryItem {
@@ -164,6 +202,15 @@ function buildItem(seed: ItemSeed, now = Date.now()): InventoryItem {
   if (rows === 0) state = 'empty';
   else if (time === null) state = 'unknown';
   else state = now - time > CADENCE_DAYS[seed.cadence] * 86400000 ? 'stale' : 'ok';
+  let months = seed.monthsSql ? scalar(seed.monthsSql) : 0;
+  let range = [seed.firstSql ? text(seed.firstSql) : null, seed.lastSql ? text(seed.lastSql) : null]
+    .filter((part): part is string => !!part)
+    .join(' ~ ');
+  if (seed.monthValuesSql) {
+    const values = collectMonths(seed.monthValuesSql);
+    months = values.length;
+    range = [values[0], values[values.length - 1]].filter((part): part is string => !!part).join(' ~ ');
+  }
   return {
     key: seed.key,
     label: seed.label,
@@ -174,12 +221,11 @@ function buildItem(seed: ItemSeed, now = Date.now()): InventoryItem {
     unit: seed.unit ?? '月',
     cadence: seed.cadence,
     state,
-    stateLabel: STATE_TEXT[state],
+    stateLabel: seed.retired ? '历史归档' : STATE_TEXT[state],
+    retired: seed.retired === true,
     rows,
-    months: seed.monthsSql ? scalar(seed.monthsSql) : 0,
-    range: [seed.firstSql ? text(seed.firstSql) : null, seed.lastSql ? text(seed.lastSql) : null]
-      .filter((part): part is string => !!part)
-      .join(' ~ '),
+    months,
+    range,
     latest,
   };
 }
@@ -237,10 +283,10 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'report',
       label: '续费导出批次',
-      source: 'Excel',
+      source: 'BI',
       domain: 'renewal',
       table: 'renewal_report',
-      note: 'Excel 上传与 BI 同步挂靠的批次；下钻数据的归属线索',
+      note: 'BI / BOSS 同步挂靠的批次容器；旧 Excel 批次只作历史归档，不再参与当前口径',
       cadence: 'batch',
       rowsSql: 'SELECT COUNT(*) FROM renewal_report',
       monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_report',
@@ -336,9 +382,10 @@ function seeds(): ItemSeed[] {
         key: 'plan_allocation',
         label: '续费分配',
         source: 'Excel',
+        retired: true,
         domain: 'performance',
         table: 'renewal_plan_allocation',
-        note: '学管手工填的学生×老师续费目标与课时',
+        note: 'Excel 退役：历史归档，只读保留，不再作为当前业绩或目标的兜底',
         cadence: 'batch',
       }),
     );
@@ -348,9 +395,10 @@ function seeds(): ItemSeed[] {
         key: 'actual_perf',
         label: '个人业绩统计',
         source: 'Excel',
+        retired: true,
         domain: 'performance',
         table: 'renewal_actual_perf',
-        note: '网页复制的个人业绩统计，含合同级续费金额',
+        note: 'Excel 退役：历史归档，只读保留，当前业绩走 BOSS 实时个人业绩',
         cadence: 'batch',
       }),
     );
@@ -360,9 +408,10 @@ function seeds(): ItemSeed[] {
         key: 'close_event',
         label: '续结比事件',
         source: 'Excel',
+        retired: true,
         domain: 'renewal',
         table: 'renewal_close_event',
-        note: '学生×科目的新增结课/新增续费事件',
+        note: 'Excel 退役：历史归档，只读保留，当前续结比走 BI 月度事实',
         cadence: 'batch',
       }),
     );
@@ -372,9 +421,10 @@ function seeds(): ItemSeed[] {
         key: 'remaining_hours',
         label: '在册科次明细',
         source: 'Excel',
+        retired: true,
         domain: 'renewal',
         table: 'renewal_remaining_hours',
-        note: '学生×科目的剩余课时与停结课状态',
+        note: 'Excel 退役：历史归档，只读保留，当前余额走 BI 科目余额快照',
         cadence: 'batch',
       }),
     );
@@ -384,9 +434,10 @@ function seeds(): ItemSeed[] {
         key: 'consumption_monthly',
         label: '课消月度汇总',
         source: 'Excel',
+        retired: true,
         domain: 'schedule',
         table: 'renewal_consumption_monthly',
-        note: '预排课程按月份×老师聚合的课次与课时',
+        note: 'Excel 退役：历史归档，只读保留，当前课消走 BI 月度课时消耗',
         cadence: 'batch',
       }),
     );
@@ -396,9 +447,10 @@ function seeds(): ItemSeed[] {
         key: 'lesson_session',
         label: '已结课次流水',
         source: 'Excel',
+        retired: true,
         domain: 'schedule',
         table: 'renewal_lesson_session',
-        note: '逐节事实：谁在哪天上了什么课；排课断档的依据',
+        note: 'Excel 退役：历史归档，只读保留，当前逐节课次走教学平台',
         cadence: 'batch',
       }),
     );
@@ -645,9 +697,7 @@ function seeds(): ItemSeed[] {
       note: '每张报表最近一次同步状态、行数、缺失列；不存明细',
       cadence: 'month',
       rowsSql: 'SELECT COUNT(*) FROM renewal_metric_sync',
-      monthsSql: 'SELECT COUNT(DISTINCT months) FROM renewal_metric_sync',
-      firstSql: 'SELECT MIN(months) FROM renewal_metric_sync',
-      lastSql: 'SELECT MAX(months) FROM renewal_metric_sync',
+      monthValuesSql: 'SELECT months FROM renewal_metric_sync',
       latestSql: 'SELECT MAX(fetched_at) FROM renewal_metric_sync',
     });
   if (table('renewal_teacher_income'))
@@ -845,9 +895,10 @@ function seeds(): ItemSeed[] {
       key: 'import_error',
       label: '导入校验错误',
       source: 'Excel',
+      retired: true,
       domain: 'renewal',
       table: 'renewal_import_error',
-      note: 'Excel 上传时被拦下的行与原因；正常应为空',
+      note: 'Excel 退役：历史归档，只读保留；旧上传时被拦下的行与原因',
       cadence: 'batch',
       rowsSql: 'SELECT COUNT(*) FROM renewal_import_error',
     });
@@ -855,7 +906,7 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'manager_target',
       label: '学管目标人工覆盖',
-      source: 'Excel',
+      source: '手工录入',
       domain: 'manual',
       table: 'renewal_manager_target',
       note: '人工录入的学管目标额，不随同步覆盖',
@@ -868,7 +919,7 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'person_department',
       label: '业绩人员归属部门',
-      source: 'Excel',
+      source: '手工录入',
       domain: 'manual',
       table: 'renewal_person_department',
       note: '人工修正的业绩人员部门归属',
@@ -880,7 +931,7 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'recon_note',
       label: '对账差额核销',
-      source: 'Excel',
+      source: '手工录入',
       domain: 'manual',
       table: 'renewal_recon_note',
       note: '人工标注的已解释/待确认差额，不改金额口径',
@@ -892,7 +943,7 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'prepaid_rule',
       label: '预存转化规则',
-      source: 'Excel',
+      source: '手工录入',
       domain: 'manual',
       table: 'renewal_prepaid_rule',
       note: '按账号与月份配置的预存面额规则',
@@ -907,7 +958,7 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'risk_followup',
       label: '续费风险跟进',
-      source: 'Excel',
+      source: '手工录入',
       domain: 'manual',
       table: 'renewal_risk_followup',
       note: '人工记录的跟进状态与下次跟进日',
@@ -919,7 +970,7 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'action_log',
       label: '行动记录',
-      source: 'Excel',
+      source: '手工录入',
       domain: 'manual',
       table: 'renewal_action_log',
       note: '今日行动/跟进的操作留痕',
@@ -931,7 +982,7 @@ function seeds(): ItemSeed[] {
     out.push({
       key: 'action_followup',
       label: '行动闭环台账',
-      source: 'Excel',
+      source: '手工录入',
       domain: 'manual',
       table: 'renewal_action_followup',
       note: '行动跟进状态、指派人、下次跟进日、备注与自动验证闭环',
@@ -1069,6 +1120,7 @@ function scopeSeed(seed: ItemSeed, ownerId: number): ItemSeed {
   for (const field of ['rowsSql', 'monthsSql', 'firstSql', 'lastSql', 'latestSql'] as const) {
     if (scope[field]) scope[field] = ownerScopedSql(scope[field]!, ownerId);
   }
+  if (scope.monthValuesSql) scope.monthValuesSql = ownerScopedSql(scope.monthValuesSql, ownerId);
   return scope;
 }
 
@@ -1088,8 +1140,9 @@ export function getDataInventory(now = Date.now(), ownerId = 1): DataInventory {
       hint: def.hint,
       items: own.length,
       rows: own.reduce((sum, item) => sum + item.rows, 0),
-      empty: own.filter((item) => item.state === 'empty').length,
-      stale: own.filter((item) => item.state === 'stale').length,
+      empty: own.filter((item) => !item.retired && item.state === 'empty').length,
+      stale: own.filter((item) => !item.retired && item.state === 'stale').length,
+      archived: own.filter((item) => item.retired).length,
       latest,
     };
   }).filter((domain) => domain.items > 0);

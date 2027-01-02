@@ -65,6 +65,7 @@ function status(overrides: Partial<DataHubStatus> = {}): DataHubStatus {
           cadence: 'month',
           state: 'ok',
           stateLabel: '正常',
+          retired: false,
         },
         {
           key: 'live_perf',
@@ -80,6 +81,7 @@ function status(overrides: Partial<DataHubStatus> = {}): DataHubStatus {
           cadence: 'month',
           state: 'ok',
           stateLabel: '正常',
+          retired: false,
         },
       ],
       domains: [
@@ -91,6 +93,7 @@ function status(overrides: Partial<DataHubStatus> = {}): DataHubStatus {
           rows: 308,
           empty: 0,
           stale: 0,
+          archived: 0,
           latest: '2026-12-13 09:00:00',
         },
         {
@@ -101,6 +104,7 @@ function status(overrides: Partial<DataHubStatus> = {}): DataHubStatus {
           rows: 926,
           empty: 0,
           stale: 0,
+          archived: 0,
           latest: '2026-12-13 08:00:00',
         },
       ],
@@ -185,6 +189,69 @@ describe('DataHubPanel', () => {
 
     await user.click(renewalCard);
     expect(screen.getByTestId('data-inventory-section-performance')).toBeInTheDocument();
+  });
+
+  it('Excel 退役的旧表单列到历史归档里，不计入空表与过期缺口', async () => {
+    const local = status();
+    local.inventory!.items.push({
+      key: 'close_event',
+      label: '续结比事件',
+      source: 'Excel',
+      domain: 'renewal',
+      table: 'renewal_close_event',
+      rows: 0,
+      months: 0,
+      range: '',
+      latest: null,
+      note: 'Excel 退役：历史归档，只读保留',
+      cadence: 'batch',
+      state: 'empty',
+      stateLabel: '历史归档',
+      retired: true,
+    });
+    local.inventory!.domains![0].archived = 1;
+    local.inventory!.domains![0].items = 2;
+    local.inventory!.items.push({
+      key: 'manager_target',
+      label: '学管目标人工覆盖',
+      source: '手工录入',
+      domain: 'manual',
+      table: 'renewal_manager_target',
+      rows: 6,
+      months: 1,
+      range: '2026-12 ~ 2026-12',
+      latest: '2026-12-13 09:00:00',
+      note: '人工录入的学管目标额',
+      cadence: 'manual',
+      state: 'ok',
+      stateLabel: '正常',
+      retired: false,
+    });
+    local.inventory!.domains!.push({
+      key: 'manual',
+      label: '人工维护',
+      hint: '人工录入的目标与跟进',
+      items: 1,
+      rows: 6,
+      empty: 0,
+      stale: 0,
+      archived: 0,
+      latest: '2026-12-13 09:00:00',
+    });
+    fetchStatus.mockResolvedValue(local);
+    renderWithProviders(<DataHubPanel />);
+    await screen.findByText('续科率科次明细');
+    const renewal = screen.getByTestId('data-inventory-section-renewal');
+    const archive = within(renewal).getByTestId('data-inventory-archive-renewal');
+    expect(archive).toHaveTextContent('续结比事件');
+    expect(archive).toHaveTextContent('历史归档');
+    // 归档表在折叠的历史归档区里，不在主表里
+    const archivedRow = within(renewal).getByTestId('data-inventory-item-close_event');
+    expect(archivedRow.closest('details')).toBe(archive);
+    expect(screen.getByText('学管目标人工覆盖')).toBeInTheDocument();
+    expect(screen.getByText('手工录入')).toBeInTheDocument();
+    // 该域只有 1 类空（归档表不算缺口）
+    expect(renewal).not.toHaveTextContent('暂无数据');
   });
 
   it('统一同步中心接管同步入口，旧的绕过范围控制的全部同步按钮不再出现', async () => {

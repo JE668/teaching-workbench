@@ -179,3 +179,25 @@ test('覆盖地图：最新考勤只认本账号最新快照，产能窗口带�
   assert.equal(map.snapshots.find((s) => s.key === 'plan_balance')?.status, 'missing');
   assert.equal(getDataCoverageMap(99999, NOW).snapshots.find((s) => s.key === 'attendance')?.status, 'missing');
 });
+
+test('覆盖地图：月度课时消耗按报告归属账号统计，SQL 列名不歧义', () => {
+  const rep = report(OWNER, '2026-11', 'consume-own.xlsx');
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_month_consume (report_id, stat_month, student_id, student_name, subject, consume_hours, real_amount, fetched_at) VALUES (?, '2026-11', 'S1', '甲', '数学', 2, 100, '2026-11-30T10:00:00Z'), (?, '2026-12', 'S2', '乙', '英语', 3, 200, '2026-12-20T10:00:00Z')",
+    )
+    .run(rep, rep);
+  const otherRep = report(OTHER, '2026-11', 'consume-other.xlsx');
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_month_consume (report_id, stat_month, student_id, student_name, subject, consume_hours, real_amount, fetched_at) VALUES (?, '2026-11', 'S9', '丙', '数学', 1, 50, '2026-11-30T10:00:00Z')",
+    )
+    .run(otherRep);
+  const map = getDataCoverageMap(OWNER, NOW);
+  const row = rowOf(map, 'month_consume');
+  const cells = new Map(row.cells.map((cell) => [cell.period, cell]));
+  assert.equal(cells.get('2026-11')?.rows, 1, '只统计本账号报告下的月度课时消耗');
+  assert.equal(cells.get('2026-12')?.rows, 1);
+  assert.equal(cells.get('2026-10')?.rows, 0);
+  assert.equal(cells.get('2026-11')?.latestAt, '2026-11-30T10:00:00Z');
+});

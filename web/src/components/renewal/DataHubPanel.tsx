@@ -44,6 +44,7 @@ const SOURCE_TONE: Record<string, string> = {
   BI: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
   BOSS: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
   教学平台: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300',
+  手工录入: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
   Excel: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
   'BI / Excel': 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
   'BOSS / Excel': 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
@@ -474,7 +475,7 @@ export default function DataHubPanel({ onChanged }: Props) {
               </span>
             </h3>
             <span className="text-[11px] text-slate-500">
-              全库物理表 · 所有账号与批次 · {status ? formatDate(status.generatedAt) : ''}
+              当前账号的物理表 · 含历史批次 · {status ? formatDate(status.generatedAt) : ''}
             </span>
           </div>
 
@@ -531,6 +532,7 @@ export default function DataHubPanel({ onChanged }: Props) {
                   {item.latest ? '最近写入 ' + relativeTime(item.latest) : '还没有写入'}
                   {item.empty > 0 ? ' · ' + item.empty + ' 类空' : ''}
                   {item.stale > 0 ? ' · ' + item.stale + ' 类过期' : ''}
+                  {item.archived > 0 ? ' · ' + item.archived + ' 类归档' : ''}
                 </p>
               </button>
             ))}
@@ -546,6 +548,8 @@ export default function DataHubPanel({ onChanged }: Props) {
           <div className="mt-3 space-y-3">
             {visibleDomains.map((item) => {
               const rows = domainItems(item.key);
+              const activeRows = rows.filter((row) => !row.retired);
+              const archivedRows = rows.filter((row) => row.retired);
               return (
                 <section
                   key={item.key}
@@ -569,6 +573,11 @@ export default function DataHubPanel({ onChanged }: Props) {
                             {item.empty} 类暂无数据
                           </span>
                         )}
+                        {archivedRows.length > 0 && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                            {archivedRows.length} 类历史归档
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         {item.hint}
@@ -590,7 +599,7 @@ export default function DataHubPanel({ onChanged }: Props) {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-slate-800">
-                        {rows.map((row) => {
+                        {activeRows.map((row) => {
                           const state = (row.state ?? 'ok') as InventoryState;
                           return (
                             <tr
@@ -635,6 +644,49 @@ export default function DataHubPanel({ onChanged }: Props) {
                       </tbody>
                     </table>
                   </div>
+                  {archivedRows.length > 0 && (
+                    <details
+                      data-testid={'data-inventory-archive-' + item.key}
+                      className="border-t border-neutral-100 dark:border-slate-800"
+                    >
+                      <summary className="cursor-pointer px-3 py-2 text-[11px] text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
+                        Excel 已退役 · {archivedRows.length} 类历史归档（只读保留，不计入缺口与过期）
+                      </summary>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <tbody className="divide-y divide-neutral-100 dark:divide-slate-800">
+                            {archivedRows.map((row) => (
+                              <tr
+                                key={row.key}
+                                data-testid={'data-inventory-item-' + row.key}
+                                className="text-slate-500 dark:text-slate-400"
+                              >
+                                <td className="px-3 py-2 font-medium text-slate-600 dark:text-slate-300">
+                                  {row.label}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">{row.source}</span>
+                                </td>
+                                <td className="px-3 py-2 text-right tabular-nums">
+                                  {row.rows.toLocaleString('zh-CN')}
+                                </td>
+                                <td className="px-3 py-2 tabular-nums">
+                                  {inventoryUnit(row)}
+                                  <span className="ml-1">{row.range}</span>
+                                </td>
+                                <td className="px-3 py-2">
+                                  <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">
+                                    {row.stateLabel}
+                                  </span>
+                                </td>
+                                <td className="max-w-[260px] px-3 py-2 text-[11px]">{row.note}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                  )}
                 </section>
               );
             })}
@@ -647,7 +699,8 @@ export default function DataHubPanel({ onChanged }: Props) {
           )}
           <p className="mt-2 text-[11px] text-slate-500">
             行数含历史批次，同一月份多次同步会重复计数；「状态」按该表的更新节奏判断：月度 45 天、周度 14 天、逐日 5
-            天、快照 7 天、批次 60 天。全库口径，不按账号过滤。
+            天、快照 7 天、批次 60 天。当前账号口径（按登录账号过滤）。Excel
+            已退役，旧表只作历史归档，不再作为当前业绩金额、合同、退费、达成率的兜底。
           </p>
         </div>
       </CardBody>

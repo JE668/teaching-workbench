@@ -114,9 +114,11 @@ function HealthPanel() {
   const job = status.job;
   const syncCenter = status.syncCenter;
   const sources = status.sources;
-  const failedItems = (inventory?.items ?? []).filter((item) => item.state === 'stale' || item.state === 'empty');
-  const totalItems = inventory?.items?.length ?? 0;
-  const readyItems = (inventory?.items ?? []).filter((item) => item.state === 'ok').length;
+  const activeItems = (inventory?.items ?? []).filter((item) => !item.retired);
+  const archivedItems = (inventory?.items ?? []).filter((item) => item.retired);
+  const failedItems = activeItems.filter((item) => item.state === 'stale' || item.state === 'empty');
+  const totalItems = activeItems.length;
+  const readyItems = activeItems.filter((item) => item.state === 'ok').length;
   const metricsOk = readiness ? readiness.metrics.filter((metric) => metric.syncStatus === 'succeeded').length : 0;
   const boardsOk = readiness ? readiness.boards.filter((board) => board.state === 'ready').length : 0;
   const boardsNotReady = readiness ? readiness.boards.length - boardsOk : 0;
@@ -126,7 +128,7 @@ function HealthPanel() {
     {
       label: '数据资产',
       value: `${readyItems}/${totalItems}`,
-      note: `${failedItems.length} 项过期或为空`,
+      note: `${failedItems.length} 项过期或为空${archivedItems.length > 0 ? ` · ${archivedItems.length} 项归档` : ''}`,
       ok: failedItems.length === 0,
     },
     {

@@ -39,6 +39,42 @@ test('数据体检覆盖三源与 Excel，空表也返回 0 而不是报错', ()
     assert.ok(item.cadence, item.key + ' missing cadence');
   }
   assert.ok(inventory.items.some((item) => item.state === 'empty'));
+  // Excel 退役后的旧表只作历史归档，不再按「暂无数据」算缺口
+  const retired = inventory.items.filter((item) => item.retired);
+  assert.ok(retired.length >= 7, 'Excel 退役表应标记为历史归档');
+  assert.ok(
+    retired.every((item) => item.stateLabel === '历史归档'),
+    '归档表状态文案固定',
+  );
+  for (const domain of inventory.domains) {
+    const archivedInDomain = inventory.items.filter((item) => item.domain === domain.key && item.retired).length;
+    assert.equal(domain.archived, archivedInDomain, domain.key + ' archived 计数应与明细一致');
+  }
+  // 人工维护的表不是 Excel 导入，来源应为「手工录入」
+  const manual = inventory.items.filter((item) => item.domain === 'manual');
+  assert.ok(manual.length > 0);
+  for (const item of manual) {
+    if (item.key === 'school_roster') continue;
+    assert.equal(item.source, '手工录入', item.key + ' 是系统内手工录入');
+  }
+  assert.equal(manual.find((item) => item.key === 'school_roster')?.source, 'Excel');
+});
+
+test('指标同步记录的覆盖范围按月展开，JSON 数组与逗号分隔都能读', () => {
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, months, rows, fetched_at) VALUES (99001, 'coverage-json', '测试报表', 'ok', ?, 1, '2026-12-20 10:00:00')",
+    )
+    .run(JSON.stringify(['2026-12', '2026-11']));
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, months, rows, fetched_at) VALUES (99001, 'coverage-csv', '测试报表', 'ok', ?, 1, '2026-12-20 10:00:00')",
+    )
+    .run('2026-12,2026-10');
+  const item = getDataInventory(Date.now(), 99001).items.find((entry) => entry.key === 'metric_sync');
+  assert.ok(item);
+  assert.equal(item.months, 3);
+  assert.equal(item.range, '2026-10 ~ 2026-12');
 });
 
 test('库里每一张经营数据表都有目录条目，没有静默失踪', () => {

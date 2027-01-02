@@ -1072,7 +1072,7 @@ export type InventoryState = 'ok' | 'stale' | 'empty' | 'unknown';
 export interface DataInventoryItem {
   key: string;
   label: string;
-  source: 'BI' | 'BOSS' | '教学平台' | 'Excel' | 'BI / Excel' | 'BOSS / Excel';
+  source: 'BI' | 'BOSS' | '教学平台' | 'Excel' | '手工录入' | 'BI / Excel' | 'BOSS / Excel';
   domain: InventoryDomain;
   table: string;
   rows: number;
@@ -1085,6 +1085,8 @@ export interface DataInventoryItem {
   cadence: InventoryCadence;
   state: InventoryState;
   stateLabel: string;
+  /** Excel 退役后只留历史归档的旧表：不参与缺口/过期统计，界面上单列 */
+  retired: boolean;
 }
 
 export interface DataInventoryDomainSummary {
@@ -1095,6 +1097,8 @@ export interface DataInventoryDomainSummary {
   rows: number;
   empty: number;
   stale: number;
+  /** 该业务域里已退役的历史归档表数量 */
+  archived: number;
   latest: string | null;
 }
 
